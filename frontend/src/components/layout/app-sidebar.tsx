@@ -87,6 +87,7 @@ const NAV_GROUPS: NavGroupConfig[] = [
     title: "AI Agent",
     items: [
       { label: "DE Chatbot", href: "/chat", icon: Sparkles, badge: "AI" },
+      { label: "AI Assistant", href: "/chat/assistant", icon: Bot },
       { label: "Autonomy", href: "/autonomy", icon: Bot },
     ],
   },

@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { api } from "@/lib/api";
+import { api, chatApi } from "@/lib/api";
 import { ProspectingWorkspace } from "@/components/prospecting/prospecting-workspace";
 
 interface ChatMessage {
@@ -73,16 +73,15 @@ export function ConversationalWorkspace() {
     let mounted = true;
     async function initSession() {
       try {
-        const res = await api.post<{ id: string }>("/api/v1/chat/sessions", {
-          title: "B2B Intelligence Session",
-        });
+        const res = await chatApi.createSession("B2B Intelligence Session");
         if (mounted && res && res.id) {
           setSessionId(res.id);
           setMessages([
             {
               id: "welcome-msg",
               role: "assistant",
-              content: `Welcome to **DataExtraction AI Chatbot** — connected to **305,458 verified sovereign organizations** and **63,808 deliverable leads**.\n\nAsk for any industry, location, Apollo.io seniority filter, or technographic requirement with strict zero-hallucination accuracy.`,
+              content:
+                "Welcome to **DataExtraction AI Assistant** — connected to your verified Master Vault and live enrichment pipeline.\n\nAsk for any industry, location, seniority filter, or technographic requirement.",
               timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
             },
           ]);
@@ -145,9 +144,21 @@ export function ConversationalWorkspace() {
     };
     setMessages((prev) => [...prev, assistantMsg]);
 
-    const activeSession = sessionId || `session-${Date.now()}`;
-    const streamUrl = `/api/v1/chat/sessions/${encodeURIComponent(activeSession)}/stream?prompt=${encodeURIComponent(text)}`;
-    const postUrl = `/api/v1/chat/sessions/${encodeURIComponent(activeSession)}/messages`;
+    let activeSession = sessionId;
+    if (!activeSession) {
+      try {
+        const created = await chatApi.createSession("B2B Intelligence Session");
+        activeSession = created.id;
+        setSessionId(activeSession);
+      } catch (sessionErr) {
+        console.error("Failed to create chat session:", sessionErr);
+        toast.error("Unable to start chat session. Please check API connectivity.");
+        setIsStreaming(false);
+        setCurrentStep(null);
+        return;
+      }
+    }
+    const streamUrl = chatApi.getStreamUrl(activeSession, text);
 
     try {
       let accumulatedAnswer = "";
@@ -202,7 +213,7 @@ export function ConversationalWorkspace() {
               } else if (evt === "search_plan") {
                 setCurrentStep("Formulated query plan across canonical records...");
               } else if (evt === "database_search") {
-                setCurrentStep("Querying master database (213K Golden Vault)...");
+                setCurrentStep("Querying Master Vault records...");
               } else if (evt === "database_results") {
                 const count = data.count || 0;
                 lastPreview = data.preview || [];
@@ -241,14 +252,8 @@ export function ConversationalWorkspace() {
       // Fallback to direct POST if stream didn't yield an answer
       if (!accumulatedAnswer) {
         setCurrentStep("Finalizing verified intelligence response...");
-        const postRes = await fetch(postUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ content: text }),
-        });
-
-        if (postRes.ok) {
-          const postData = await postRes.json();
+        const postData = await chatApi.sendMessage(activeSession, text);
+        if (postData) {
           accumulatedAnswer = postData.content || postData.answer || "";
           lastPreview = postData.companies || [];
           setMessages((prev) =>

@@ -41,8 +41,15 @@ class PlannedIntent(BaseModel):
 
 
 class QueryPlanner:
-    def __init__(self, cache_ttl_seconds: float = 3600.0) -> None:
+    def __init__(
+        self,
+        cache_ttl_seconds: float = 3600.0,
+        use_llm: Optional[bool] = None,
+        llm_timeout_seconds: Optional[float] = None,
+    ) -> None:
         self._cache_ttl = cache_ttl_seconds
+        self._use_llm = use_llm
+        self._llm_timeout = llm_timeout_seconds
         self._cache: Dict[str, tuple[float, SearchIntent]] = {}
 
     async def plan(self, query: str, filters: Optional[Dict[str, Any]] = None) -> SearchIntent:
@@ -85,6 +92,14 @@ class QueryPlanner:
         return intent
 
     def _has_usable_llm(self) -> bool:
+        if self._use_llm is False:
+            return False
+        if self._use_llm is None:
+            env_flag = os.getenv("DISCOVERY_LLM_PLANNER_ENABLED", "").strip().lower()
+            if env_flag in ("0", "false", "no", "off"):
+                return False
+            if env_flag not in ("1", "true", "yes", "on") and os.getenv("ENVIRONMENT", "").strip().lower() == "test":
+                return False
         if os.getenv("GROQ_API_KEY"):
             return True
         try:
@@ -109,6 +124,14 @@ class QueryPlanner:
             {"role": "user", "content": f"Query: {query}"},
         ]
 
+        timeout_s = self._llm_timeout
+        if timeout_s is None:
+            try:
+                timeout_s = float(os.getenv("DISCOVERY_LLM_PLANNER_TIMEOUT", "5.0"))
+            except ValueError:
+                timeout_s = 5.0
+        timeout_s = max(0.5, timeout_s)
+
         loop = asyncio.get_running_loop()
         try:
             result = await asyncio.wait_for(
@@ -116,7 +139,7 @@ class QueryPlanner:
                     None,
                     lambda: llm.chat(messages, schema=PlannedIntent, temperature=0.0, purpose="discovery_planner"),
                 ),
-                timeout=5.0,
+                timeout=timeout_s,
             )
             if result and result.parsed:
                 parsed: PlannedIntent = result.parsed

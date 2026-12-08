@@ -369,6 +369,8 @@ def test_router_budget_zero_means_unlimited_and_unknown_usage_allows_call():
 
 
 def test_configured_chain_reads_env_each_time(monkeypatch):
+    monkeypatch.delenv("LLM_PROVIDER", raising=False)
+    monkeypatch.delenv("LLM_FALLBACK_CHAIN", raising=False)
     assert configured_chain() == ["groq"]
     monkeypatch.setenv("LLM_PROVIDER", "bedrock")
     monkeypatch.setenv("LLM_FALLBACK_CHAIN", "groq, ollama, bedrock, bogus")

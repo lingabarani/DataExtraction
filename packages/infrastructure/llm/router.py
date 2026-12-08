@@ -44,12 +44,12 @@ def _build(name: str) -> LLMProvider:
 def configured_chain() -> List[str]:
     primary = os.getenv("LLM_PROVIDER", "groq").strip().lower()
     chain = [primary]
-    fallback_raw = os.getenv("LLM_FALLBACK_CHAIN", "ollama")
+    fallback_raw = os.getenv("LLM_FALLBACK_CHAIN", "")
     for item in fallback_raw.split(","):
         name = item.strip().lower()
         if name and name not in chain:
             chain.append(name)
-    return [n for n in chain if n in KNOWN_PROVIDERS] or ["groq", "ollama"]
+    return [n for n in chain if n in KNOWN_PROVIDERS] or ["groq"]
 
 
 class RoutedLLM(LLMProvider):

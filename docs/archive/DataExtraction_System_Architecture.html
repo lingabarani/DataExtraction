@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif; }
+  body {
+    background: #090D16;
+    color: #F8FAFC;
+    width: 2560px;
+    height: 1680px;
+    padding: 40px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    background-image: radial-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+    background-size: 32px 32px;
+  }
+
+  /* Header */
+  .header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    padding-bottom: 24px;
+    margin-bottom: 20px;
+  }
+  .title-area h1 {
+    font-size: 36px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+    background: linear-gradient(135deg, #FFFFFF 0%, #94A3B8 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .title-area p {
+    font-size: 16px;
+    color: #64748B;
+    margin-top: 4px;
+    font-weight: 500;
+  }
+  .badge-cluster {
+    display: flex;
+    gap: 12px;
+  }
+  .badge {
+    background: rgba(37, 99, 235, 0.15);
+    border: 1px solid rgba(59, 130, 246, 0.4);
+    color: #60A5FA;
+    padding: 8px 16px;
+    border-radius: 9999px;
+    font-size: 13px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .badge.green {
+    background: rgba(34, 197, 94, 0.15);
+    border-color: rgba(34, 197, 94, 0.4);
+    color: #4ADE80;
+  }
+  .badge.purple {
+    background: rgba(168, 85, 247, 0.15);
+    border-color: rgba(168, 85, 247, 0.4);
+    color: #C084FC;
+  }
+
+  /* Main Grid Layout */
+  .grid-container {
+    display: grid;
+    grid-template-columns: 380px 1fr 480px;
+    gap: 24px;
+    flex: 1;
+  }
+
+  /* Column Boxes */
+  .col {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .card {
+    background: rgba(15, 23, 42, 0.75);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 16px;
+    padding: 20px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+    backdrop-filter: blur(12px);
+  }
+  .card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 14px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  }
+  .card-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: #94A3B8;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .dot.blue { background: #3B82F6; box-shadow: 0 0 10px #3B82F6; }
+  .dot.green { background: #22C55E; box-shadow: 0 0 10px #22C55E; }
+  .dot.orange { background: #F59E0B; box-shadow: 0 0 10px #F59E0B; }
+  .dot.purple { background: #A855F7; box-shadow: 0 0 10px #A855F7; }
+  .dot.cyan { background: #06B6D4; box-shadow: 0 0 10px #06B6D4; }
+
+  /* Sub items */
+  .item-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .item {
+    background: rgba(30, 41, 59, 0.5);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+    border-radius: 10px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .item-name {
+    font-size: 14px;
+    font-weight: 600;
+    color: #F1F5F9;
+  }
+  .item-desc {
+    font-size: 12px;
+    color: #94A3B8;
+  }
+  .item-tag {
+    align-self: flex-start;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.08);
+    color: #CBD5E1;
+    margin-top: 4px;
+  }
+
+  /* Agents Center Matrix */
+  .agents-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+    margin-top: 10px;
+  }
+  .agent-card {
+    background: rgba(30, 41, 59, 0.6);
+    border: 1px solid rgba(59, 130, 246, 0.2);
+    border-radius: 12px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    position: relative;
+    overflow: hidden;
+  }
+  .agent-card::before {
+    content: "";
+    position: absolute;
+    top: 0; left: 0; right: 0; height: 3px;
+    background: linear-gradient(90deg, #2563EB, #60A5FA);
+  }
+  .agent-num {
+    font-size: 11px;
+    font-weight: 800;
+    color: #60A5FA;
+    letter-spacing: 0.5px;
+  }
+  .agent-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: #FFFFFF;
+  }
+  .agent-detail {
+    font-size: 11px;
+    color: #94A3B8;
+    line-height: 1.4;
+  }
+  .agent-queue {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 9.5px;
+    background: rgba(0, 0, 0, 0.4);
+    padding: 4px 6px;
+    border-radius: 4px;
+    color: #38BDF8;
+    margin-top: 4px;
+  }
+
+  /* Schemas Layers */
+  .schema-flow {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .schema-tier {
+    display: flex;
+    align-items: center;
+    background: rgba(30, 41, 59, 0.4);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 8px;
+    padding: 10px 14px;
+    gap: 12px;
+  }
+  .tier-num {
+    background: #2563EB;
+    color: #FFF;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 800;
+    flex-shrink: 0;
+  }
+  .tier-num.t2 { background: #0284C7; }
+  .tier-num.t3 { background: #7C3AED; }
+  .tier-num.t4 { background: #059669; }
+  .tier-num.t5 { background: #D97706; }
+  .tier-info { flex: 1; }
+  .tier-name { font-size: 13px; font-weight: 700; color: #F1F5F9; }
+  .tier-tables { font-size: 11px; color: #94A3B8; }
+
+  /* Algorithms Pills */
+  .algo-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .algo-item {
+    background: rgba(15, 23, 42, 0.6);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    padding: 8px 10px;
+    border-radius: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .algo-title { font-size: 12px; font-weight: 700; color: #E2E8F0; }
+  .algo-tech { font-size: 10px; color: #38BDF8; font-family: monospace; }
+
+  /* Footer */
+  .footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    padding-top: 16px;
+    font-size: 13px;
+    color: #64748B;
+  }
+</style>
+</head>
+<body>
+
+  <!-- Header -->
+  <div class="header">
+    <div class="title-area">
+      <h1>DataExtraction — Enterprise System Architecture</h1>
+      <p>Autonomous Multi-Agent Ingestion Saga, Reversible Graph MDM, and Real-Time Intelligence Platform</p>
+    </div>
+    <div class="badge-cluster">
+      <div class="badge green">Production Verified v2.4.0</div>
+      <div class="badge">Temporal Distributed Saga</div>
+      <div class="badge purple">PostgreSQL 18 Multi-Layer MDM</div>
+    </div>
+  </div>
+
+  <!-- Main 3-Column Architecture Canvas -->
+  <div class="grid-container">
+
+    <!-- Column 1: Presentation & Ingress Sources -->
+    <div class="col">
+
+      <!-- Presentation -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title"><span class="dot blue"></span>1. Presentation Layer (Next.js 16)</div>
+        </div>
+        <div class="item-list">
+          <div class="item">
+            <div class="item-name">Overview Dashboard & Hero KPIs</div>
+            <div class="item-desc">Live metrics, DB volume pills, data quality health pulse.</div>
+            <div class="item-tag">Next.js 16.2 · React 19 · SWR</div>
+          </div>
+          <div class="item">
+            <div class="item-name">Apollo-Grade Prospecting Grid</div>
+            <div class="item-desc">Card-table hybrid, sticky filters, infinite virtual scroll.</div>
+            <div class="item-tag">Tailwind CSS · Radix UI Primitives</div>
+          </div>
+          <div class="item">
+            <div class="item-name">DE Chatbot (AI Semantic Search)</div>
+            <div class="item-desc">Natural language prompts translated to structured faceted SQL.</div>
+            <div class="item-tag">Groq LLaMA-3.3-70b Engine</div>
+          </div>
+          <div class="item">
+            <div class="item-name">Live Saga Orchestration View</div>
+            <div class="item-desc">Visual DAG monitoring, pause/resume signals, DLQ replay.</div>
+            <div class="item-tag">Temporal Web Client</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Scraper Sources -->
+      <div class="card" style="flex: 1;">
+        <div class="card-header">
+          <div class="card-title"><span class="dot orange"></span>2. Ingestion Sources & Harvesters</div>
+        </div>
+        <div class="item-list">
+          <div class="item">
+            <div class="item-name">Sovereign Official Registries</div>
+            <div class="item-desc">SEC EDGAR (10-K, 10-Q), SAM.gov, CMS NPI, USAspending.</div>
+            <div class="item-tag">REST APIs · Token Bucket Rate Limiter</div>
+          </div>
+          <div class="item">
+            <div class="item-name">Google Maps Places Engine</div>
+            <div class="item-desc">Direct business phone lines, verified URLs, customer reviews.</div>
+            <div class="item-tag">Quadrant Scrapers · Place Deep Crawl</div>
+          </div>
+          <div class="item">
+            <div class="item-name">OpenStreetMap Overpass Engine</div>
+            <div class="item-desc">50 US States + 32 Mexico Entities, 13 business POI fields.</div>
+            <div class="item-tag">4-Mirror Failover · Adaptive Quadtree</div>
+          </div>
+          <div class="item">
+            <div class="item-name">Deep Web Leadership Crawler</div>
+            <div class="item-desc">Crawls /about, /team, /leadership, extracting C-Suite contacts.</div>
+            <div class="item-tag">Playwright Headless · Schema.org JSON-LD</div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Column 2: Center Orchestrator & Multi-Agent Mesh -->
+    <div class="col">
+
+      <!-- Temporal Orchestrator -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title"><span class="dot cyan"></span>3. Distributed Orchestration Saga (Temporal.io)</div>
+          <span style="font-size: 11px; color: #38BDF8; font-weight: 600;">packages/temporal/workflows/master_orchestrator.py</span>
+        </div>
+        <div style="font-size: 13px; color: #CBD5E1; line-height: 1.5; margin-bottom: 12px;">
+          Coordinates deterministic execution across 8 domain agents. Manages activity heartbeats, exponential retries with jitter, phase boundaries, compensation hooks, and operational signals (<code style="color:#38BDF8;">pause()</code>, <code style="color:#38BDF8;">resume()</code>, <code style="color:#38BDF8;">cancel_phase()</code>, <code style="color:#38BDF8;">unmerge_member()</code>).
+        </div>
+
+        <!-- 8 Agents Grid -->
+        <div class="agents-grid">
+
+          <div class="agent-card">
+            <div class="agent-num">AGENT 1</div>
+            <div class="agent-title">Registry Ingestion</div>
+            <div class="agent-detail">Ingests sovereign filings, CIKs, EINs, and contractor profiles.</div>
+            <div class="agent-queue">queue: registry-ingestion</div>
+          </div>
+
+          <div class="agent-card">
+            <div class="agent-num">AGENT 2</div>
+            <div class="agent-title">Geospatial & Maps</div>
+            <div class="agent-detail">Extracts Google Places & OSM Overpass POIs with Quadtree bisection.</div>
+            <div class="agent-queue">queue: geospatial-domain</div>
+          </div>
+
+          <div class="agent-card">
+            <div class="agent-num">AGENT 8</div>
+            <div class="agent-title">Website Intelligence</div>
+            <div class="agent-detail">Detects technographics, corporate DNS, SSL certificates, social links.</div>
+            <div class="agent-queue">queue: website-intel</div>
+          </div>
+
+          <div class="agent-card">
+            <div class="agent-num">AGENT 3</div>
+            <div class="agent-title">Identity & Clustering</div>
+            <div class="agent-detail">Splink 5.0 Fellegi-Sunter record linkage & graph clustering.</div>
+            <div class="agent-queue">queue: identity-clustering</div>
+          </div>
+
+          <div class="agent-card">
+            <div class="agent-num">AGENT 7</div>
+            <div class="agent-title">Email Deliverability</div>
+            <div class="agent-detail">SMTP socket handshakes, catch-all evaluation, MX routing checks.</div>
+            <div class="agent-queue">queue: email-enrichment</div>
+          </div>
+
+          <div class="agent-card">
+            <div class="agent-num">AGENT 4</div>
+            <div class="agent-title">Executive Discovery</div>
+            <div class="agent-detail">Maps C-Suite/VP seniority, departments, and job history.</div>
+            <div class="agent-queue">queue: executive-discovery</div>
+          </div>
+
+          <div class="agent-card">
+            <div class="agent-num">AGENT 5</div>
+            <div class="agent-title">Governance & Quality</div>
+            <div class="agent-detail">Bayesian belief scoring (0-100), GDPR/CCPA suppression filters.</div>
+            <div class="agent-queue">queue: governance</div>
+          </div>
+
+          <div class="agent-card">
+            <div class="agent-num">AGENT 6</div>
+            <div class="agent-title">CDC & Search Sync</div>
+            <div class="agent-detail">Streams PostgreSQL WAL changes to OpenSearch & vector indices.</div>
+            <div class="agent-queue">queue: search-sync</div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- Algorithmic Engines -->
+      <div class="card" style="flex: 1;">
+        <div class="card-header">
+          <div class="card-title"><span class="dot purple"></span>4. Core Algorithmic Engines</div>
+        </div>
+        <div class="algo-grid">
+          <div class="algo-item">
+            <div class="algo-title">Splink 5.0 Fellegi-Sunter</div>
+            <div class="algo-tech">Expectation-Maximization EM Linkage</div>
+            <div style="font-size: 11px; color: #94A3B8;">Probabilistic match weights across messy company names & tokens.</div>
+          </div>
+          <div class="algo-item">
+            <div class="algo-title">Adaptive Spatial Quadtree</div>
+            <div class="algo-tech">2D Recursive Bounding Box Bisection</div>
+            <div style="font-size: 11px; color: #94A3B8;">Splits dense 0.5° metro tiles to 0.0625° upon HTTP 504 server timeouts.</div>
+          </div>
+          <div class="algo-item">
+            <div class="algo-title">Multi-Mirror Circuit Breaker</div>
+            <div class="algo-tech">Full Jitter Exponential Backoff</div>
+            <div style="font-size: 11px; color: #94A3B8;">Rotates 4 Overpass endpoints with dynamic 120s-360s server cooldowns.</div>
+          </div>
+          <div class="algo-item">
+            <div class="algo-title">Bayesian Quality Network</div>
+            <div class="algo-tech">Conditional Probability Scorer</div>
+            <div style="font-size: 11px; color: #94A3B8;">Computes objective 0-100 data completeness before golden promotion.</div>
+          </div>
+          <div class="algo-item">
+            <div class="algo-title">Modulo-11 Tax Validator</div>
+            <div class="algo-tech">ISO/IEC 7064 Checksum Algorithm</div>
+            <div style="font-size: 11px; color: #94A3B8;">Validates Mexican RFC codes and US 9-digit EIN structural integrity.</div>
+          </div>
+          <div class="algo-item">
+            <div class="algo-title">Groq LLaMA-3.3-70b Engine</div>
+            <div class="algo-tech">Prompt -> Structured SQL Translator</div>
+            <div style="font-size: 11px; color: #94A3B8;">Extracts multi-faceted filters from arbitrary user natural language.</div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Column 3: Multi-Layer MDM Database & Infrastructure -->
+    <div class="col">
+
+      <!-- 5-Layer Database -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title"><span class="dot green"></span>5. PostgreSQL 18 Multi-Layer MDM</div>
+        </div>
+        <div class="schema-flow">
+
+          <div class="schema-tier">
+            <div class="tier-num">1</div>
+            <div class="tier-info">
+              <div class="tier-name">raw_dataextraction</div>
+              <div class="tier-tables">Raw scraped payloads, immutable crawl audit logs.</div>
+            </div>
+          </div>
+
+          <div class="schema-tier">
+            <div class="tier-num t2">2</div>
+            <div class="tier-info">
+              <div class="tier-name">staging_dataextraction</div>
+              <div class="tier-tables">staging_companies, staging_people, working_organizations.</div>
+            </div>
+          </div>
+
+          <div class="schema-tier">
+            <div class="tier-num t3">3</div>
+            <div class="tier-info">
+              <div class="tier-name">identity_resolution</div>
+              <div class="tier-tables">identity_clusters, cluster_members, isolation_review_queue.</div>
+            </div>
+          </div>
+
+          <div class="schema-tier">
+            <div class="tier-num t4">4</div>
+            <div class="tier-info">
+              <div class="tier-name">master_dataextraction</div>
+              <div class="tier-tables">organizations, leads, locations, organization_locations.</div>
+            </div>
+          </div>
+
+          <div class="schema-tier">
+            <div class="tier-num t5">5</div>
+            <div class="tier-info">
+              <div class="tier-name">search_dataextraction</div>
+              <div class="tier-tables">search_organizations, search_people (Denormalized Projections).</div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- Infrastructure & Telemetry -->
+      <div class="card" style="flex: 1;">
+        <div class="card-header">
+          <div class="card-title"><span class="dot blue"></span>6. Infrastructure, Caching & Telemetry</div>
+        </div>
+        <div class="item-list">
+          <div class="item">
+            <div class="item-name">OpenSearch 2.11 / Vector Search</div>
+            <div class="item-desc">High-speed full-text and semantic vector similarity search.</div>
+            <div class="item-tag">pgvector · OpenSearch CDC Stream</div>
+          </div>
+          <div class="item">
+            <div class="item-name">Redis 7 Distributed Cache</div>
+            <div class="item-desc">Worker lease locks, rate-limit token buckets, API cache.</div>
+            <div class="item-tag">In-Memory Key-Value · Expiry TTLs</div>
+          </div>
+          <div class="item">
+            <div class="item-name">Prometheus Telemetry Cluster</div>
+            <div class="item-desc">Custom metrics exporters running on dedicated ports 9101-9104.</div>
+            <div class="item-tag">Scraping Rates · Circuit States · Cluster Volume</div>
+          </div>
+          <div class="item">
+            <div class="item-name">Grafana Operational Dashboards</div>
+            <div class="item-desc">Real-time visualization of queue lag, worker throughput, and errors.</div>
+            <div class="item-tag">Live Metrics · Prometheus Scraper</div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+  </div>
+
+  <!-- Footer -->
+  <div class="footer">
+    <div>DataExtraction Platform Architecture Specification · Version 2.4.0 (Enterprise)</div>
+    <div>Confidential & Proprietary · Internal Engineering Documentation</div>
+  </div>
+
+</body>
+</html>
