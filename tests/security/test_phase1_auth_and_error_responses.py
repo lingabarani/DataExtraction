@@ -37,8 +37,9 @@ def test_unexpected_api_exception_does_not_expose_internal_details():
     async def simulate_internal_error():
         raise RuntimeError("INTERNAL_CANARY_DB_PASSWORD_123")
 
-    with TestClient(app, raise_server_exceptions=False) as client:
-        response = client.get("/__test_internal_error")
+    # Do not initialize external database/Temporal services in this unit test.
+    client = TestClient(app, raise_server_exceptions=False)
+    response = client.get("/__test_internal_error")
 
     assert response.status_code == 500
     assert response.json()["detail"] == "An unexpected error occurred."
