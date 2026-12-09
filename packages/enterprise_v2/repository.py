@@ -51,6 +51,21 @@ def publish(result: StageResult) -> dict[str, Any]:
                 confidence = EXCLUDED.confidence,
                 last_observation_hash = EXCLUDED.last_observation_hash,
                 updated_at = now()
+            WHERE (
+                SELECT collected_at
+                FROM enterprise_v2.observations
+                WHERE tenant_id = EXCLUDED.tenant_id
+                  AND content_hash = EXCLUDED.last_observation_hash
+                ORDER BY collected_at DESC
+                LIMIT 1
+            ) >= (
+                SELECT collected_at
+                FROM enterprise_v2.observations
+                WHERE tenant_id = enterprise_v2.companies.tenant_id
+                  AND content_hash = enterprise_v2.companies.last_observation_hash
+                ORDER BY collected_at DESC
+                LIMIT 1
+            )
             """,
             (result.tenant_id, result.company_id, result.normalized_name,
              result.country, result.normalized_domain, result.industry,
