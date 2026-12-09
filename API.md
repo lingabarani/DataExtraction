@@ -140,3 +140,7 @@ When changing an endpoint:
 2. update tests,
 3. update this document,
 4. update frontend/client contract if required.
+
+## Local V2 integration API
+
+Set `ENABLE_LOCAL_V2_API=true` in a non-production environment to register `GET /api/v2/companies` and `POST /api/v2/observations`. Search requires authentication; observation ingestion requires administrator authorization and rejects unknown request fields. Workspace identity is derived from the authenticated principal. The flag defaults to false and is forbidden in production. This relational slice is not the final DuckLake publication path or durable identity-provider integration.

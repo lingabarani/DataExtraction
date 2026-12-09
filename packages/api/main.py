@@ -250,6 +250,17 @@ def create_app() -> FastAPI:
     app.include_router(chat_router)
     app.include_router(prospecting_router, prefix="/api")
 
+    # The narrow V2 relational slice is a local integration surface only.
+    # It must not bypass the final DuckLake publication and tenant authority.
+    v2_enabled = os.getenv("ENABLE_LOCAL_V2_API", "false").strip().lower()
+    if v2_enabled not in {"true", "false"}:
+        raise ValueError("ENABLE_LOCAL_V2_API must be true or false")
+    if v2_enabled == "true":
+        if config_manager.is_production:
+            raise RuntimeError("The local V2 API is not approved for production")
+        from packages.enterprise_v2.api import router as enterprise_v2_router
+        app.include_router(enterprise_v2_router)
+
     # ── Legacy routers (each registered exactly once with /api prefix) ─────────
     for router_obj, prefix, _tags in _legacy_routers:
         app.include_router(router_obj, prefix=prefix)

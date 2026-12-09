@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from packages.api.dependencies import UserPrincipal, get_current_user, require_admin
 
@@ -20,6 +20,8 @@ router = APIRouter(prefix="/api/v2", tags=["enterprise-v2"])
 
 
 class ObservationInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     source_id: str = Field(min_length=1, max_length=128)
     external_id: str = Field(min_length=1, max_length=256)
     company_name: str = Field(min_length=1, max_length=512)
