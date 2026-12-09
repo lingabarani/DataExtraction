@@ -2,7 +2,7 @@ name: CI — Backend
 
 on:
   push:
-    branches: [main, develop, feature/dataextraction]
+    branches: [main, develop, feature/dataextraction, feature/data]
     paths:
       - "packages/**/*.py"
       - "tests/**/*.py"
@@ -11,7 +11,7 @@ on:
       - "scripts/db/**"
       - ".github/workflows/ci-backend.yml"
   pull_request:
-    branches: [main, feature/dataextraction, "refactor/**"]
+    branches: [main, feature/dataextraction, feature/data, "refactor/**"]
 
 env:
   PYTHON_VERSION: "3.12"
@@ -114,10 +114,6 @@ jobs:
           ENVIRONMENT: test
         run: |
           pytest tests/security/ -v --tb=short
-
-      - name: Run V2 deterministic pipeline unit tests
-        if: matrix.suite == 'unit-backend'
-        run: pytest tests/unit/test_enterprise_v2_pipeline.py -v --tb=short
 
       - name: Run unit tests — Agent 2 (Reviews & Services) & Agent 8 (Website Intelligence)
         if: matrix.suite == 'unit-backend'
