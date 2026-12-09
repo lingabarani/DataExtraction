@@ -193,7 +193,7 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
-      - run: pip install -r requirements.txt mypy
+      - run: pip install -r requirements.txt mypy types-PyYAML
       - run: mypy --config-file pyproject.toml --explicit-package-bases packages/temporal packages/agents
 
   lint:
