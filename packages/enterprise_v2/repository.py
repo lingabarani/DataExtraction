@@ -1,7 +1,7 @@
-"""PostgreSQL observation gate, trusted master publication and tenant-scoped search.
+"""PostgreSQL vertical slice: immutable observations and ordered publication.
 
-The observation and canonical company writes are in the same transaction.
-A rejected observation is retained with reasons but cannot be published.
+This is the existing relational V2 implementation, not the final DuckLake
+publication adapter. All writes occur within the database cursor transaction.
 """
 
 from __future__ import annotations
@@ -9,19 +9,27 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from packages.infrastructure.db_connector import get_db_cursor, DATABASE_TYPE
+from packages.infrastructure.db_connector import DATABASE_TYPE, get_db_cursor
+
 from .models import StageResult
+
 
 def _require_postgres() -> None:
     if DATABASE_TYPE != "postgresql":
         raise RuntimeError("enterprise_v2 requires PostgreSQL; no silent SQLite fallback")
 
 
+def _literal_search_pattern(term: str) -> str:
+    """Escape PostgreSQL LIKE metacharacters, including the escape itself."""
+    return "%" + term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+
 def publish(result: StageResult) -> dict[str, Any]:
-    """Stage 6: atomic observation capture and validation-gated publication."""
+    """Persist a decision and publish only accepted, strictly newer observations."""
     _require_postgres()
     with get_db_cursor() as (_conn, cur):
         o = result.observation
+        observation_key = (result.tenant_id, o.source_id, o.external_id, result.content_hash)
         cur.execute(
             """
             INSERT INTO enterprise_v2.observations (
@@ -30,19 +38,43 @@ def publish(result: StageResult) -> dict[str, Any]:
                 accepted, validation_reasons
             ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s)
             ON CONFLICT DO NOTHING
+            RETURNING accepted, validation_reasons
             """,
-            (result.tenant_id, o.source_id, o.external_id, result.content_hash,
-             o.collected_at, o.company_name, result.country, result.normalized_domain,
-             result.industry, json.dumps(o.evidence), result.accepted, list(result.reasons)),
+            (*observation_key, o.collected_at, o.company_name, result.country,
+             result.normalized_domain, result.industry, json.dumps(o.evidence),
+             result.accepted, list(result.reasons)),
         )
+        decision = cur.fetchone()
+        if decision is None:
+            # The persisted decision is authoritative for a replay of this exact
+            # observation. A new approval requires a separate reprocessing flow.
+            cur.execute(
+                """
+                SELECT accepted, validation_reasons
+                FROM enterprise_v2.observations
+                WHERE tenant_id = %s AND source_id = %s
+                  AND external_id = %s AND content_hash = %s
+                """,
+                observation_key,
+            )
+            decision = cur.fetchone()
+            if decision is None:
+                raise RuntimeError("Observation conflict could not be reconciled")
         if not result.accepted:
             return {"status": "quarantined", "company_id": None, "reasons": list(result.reasons)}
+        if not decision[0]:
+            return {"status": "quarantined", "company_id": None, "reasons": list(decision[1])}
+
+        # The timestamp is stored directly on the canonical row (migration 025).
+        # PostgreSQL locks the conflicting row during the conditional upsert.
+        # Equal timestamps deliberately do not change state; explicit conflict
+        # resolution for contradictory observations is a separate Stage 5 task.
         cur.execute(
             """
-            INSERT INTO enterprise_v2.companies (
+            INSERT INTO enterprise_v2.companies AS current_company (
                 tenant_id, company_id, name, country, domain, industry,
-                confidence, last_observation_hash
-            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                confidence, last_observation_hash, last_observed_at
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT (tenant_id, company_id) DO UPDATE SET
                 name = EXCLUDED.name,
                 country = EXCLUDED.country,
@@ -50,27 +82,14 @@ def publish(result: StageResult) -> dict[str, Any]:
                 industry = EXCLUDED.industry,
                 confidence = EXCLUDED.confidence,
                 last_observation_hash = EXCLUDED.last_observation_hash,
+                last_observed_at = EXCLUDED.last_observed_at,
                 updated_at = now()
-            WHERE (
-                SELECT collected_at
-                FROM enterprise_v2.observations
-                WHERE tenant_id = EXCLUDED.tenant_id
-                  AND content_hash = EXCLUDED.last_observation_hash
-                ORDER BY collected_at DESC
-                LIMIT 1
-            ) >= (
-                SELECT collected_at
-                FROM enterprise_v2.observations
-                WHERE tenant_id = enterprise_v2.companies.tenant_id
-                  AND content_hash = enterprise_v2.companies.last_observation_hash
-                ORDER BY collected_at DESC
-                LIMIT 1
-            )
+            WHERE EXCLUDED.last_observed_at > current_company.last_observed_at
             RETURNING company_id
             """,
             (result.tenant_id, result.company_id, result.normalized_name,
              result.country, result.normalized_domain, result.industry,
-             result.confidence, result.content_hash),
+             result.confidence, result.content_hash, o.collected_at),
         )
         if cur.fetchone() is None:
             return {"status": "ignored_stale", "company_id": result.company_id, "reasons": []}
@@ -78,13 +97,14 @@ def publish(result: StageResult) -> dict[str, Any]:
 
 
 def search(tenant_id: str, term: str, limit: int = 20) -> list[dict[str, Any]]:
-    """Stage 7: bounded, tenant-scoped serving from trusted records only."""
+    """Bounded, literal substring search over tenant-scoped trusted records."""
     _require_postgres()
     if not tenant_id or not tenant_id.strip():
         raise ValueError("Tenant identity required")
     if not term or not term.strip():
         return []
     limit = max(1, min(limit, 100))
+    pattern = _literal_search_pattern(term.strip())
     with get_db_cursor(dict_cursor=True) as (_conn, cur):
         cur.execute(
             """
@@ -96,7 +116,6 @@ def search(tenant_id: str, term: str, limit: int = 20) -> list[dict[str, Any]]:
             ORDER BY confidence DESC, name ASC, company_id ASC
             LIMIT %s
             """,
-            (tenant_id, "%" + term.strip().replace("%", "\\%").replace("_", "\\_") + "%",
-             "%" + term.strip().replace("%", "\\%").replace("_", "\\_") + "%", limit),
+            (tenant_id, pattern, pattern, limit),
         )
         return [dict(r) for r in cur.fetchall()]

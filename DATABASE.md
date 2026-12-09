@@ -138,3 +138,7 @@ When adding a migration, update this file only if the logical data architecture 
 ## Migration integrity preflight
 
 The migration manager checks the complete applied history before executing pending SQL. Duplicate versions, missing applied migration files, missing migration directories and checksum drift fail closed. Restore original migration files rather than editing the ledger or rewriting applied SQL; introduce changes through a new migration. This check does not replace database-level migration concurrency controls or recovery testing.
+
+## V2 relational publication slice (migration 025)
+
+The existing V2 repository writes the required `last_observed_at` field and fences the canonical update on strictly increasing source-observation time. Exact replay and equal-time conflicts do not overwrite trusted state. A rejected stored observation cannot be promoted merely by replay under a different validation policy. Explicit reprocessing, durable conflict resolution and the target DuckLake publication adapter remain pending. Search remains tenant-scoped, and LIKE metacharacters are escaped as literal input. The PostgreSQL integration tests require a fresh disposable database via `V2_TEST_POSTGRES_DSN`.
