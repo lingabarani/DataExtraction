@@ -111,3 +111,7 @@ must block production release until resolved or formally accepted.
 ## Incident Handling
 
 See `docs/operations/runbook.md`.
+
+## Supplied credential handling
+
+Invalid or expired supplied bearer/query tokens always return 401, including local operator mode. Only an absent token may use the explicitly configured non-production operator fallback. A JWT grants administrator privileges only when its `is_admin` claim is the JSON boolean `true`. This does not replace the pending durable identity provider and tenant-membership implementation.
