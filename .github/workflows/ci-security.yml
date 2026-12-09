@@ -2,9 +2,9 @@ name: CI — Security
 
 on:
   push:
-    branches: [main, feature/dataextraction]
+    branches: [main, feature/dataextraction, feature/data]
   pull_request:
-    branches: [main, feature/dataextraction]
+    branches: [main, feature/dataextraction, feature/data]
   schedule:
     - cron: "0 6 * * 1"  # Weekly Monday 6am UTC
 
