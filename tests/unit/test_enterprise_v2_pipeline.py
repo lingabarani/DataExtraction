@@ -77,3 +77,17 @@ def test_missing_domain_not_published():
     result = execute_stages("tenant-a", sample(domain=None))
     assert not result.accepted
     assert "missing_domain" in result.reasons
+
+
+def test_freshness_has_reproducible_evaluation_clock():
+    fixed_time = datetime(2026, 12, 9, 0, 0, tzinfo=timezone.utc)
+    snapshot = sample(collected_at=fixed_time - timedelta(days=30))
+    first = execute_stages("tenant-a", snapshot, as_of=fixed_time)
+    second = execute_stages("tenant-a", snapshot, as_of=fixed_time)
+    assert first == second
+    assert first.accepted
+
+
+def test_naive_evaluation_clock_is_rejected():
+    with pytest.raises(ValueError, match="Evaluation timestamp"):
+        execute_stages("tenant-a", sample(), as_of=datetime(2026, 12, 9))
