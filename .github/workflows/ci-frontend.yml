@@ -2,13 +2,13 @@ name: CI — Frontend & Playwright E2E
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main, develop, feature/dataextraction]
     paths:
       - "frontend/**"
       - "tests/playwright/**"
       - ".github/workflows/ci-frontend.yml"
   pull_request:
-    branches: [main]
+    branches: [main, feature/dataextraction]
 
 jobs:
   frontend-gate:
