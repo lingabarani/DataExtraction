@@ -21,6 +21,7 @@ Done
 
 | ID | Task | Owner | Reviewer | Status | Branch | Architecture Review |
 |---|---|---|---|---|---|---|
+| P2-FRESH-01 | Prevent unverified or future-dated fields receiving freshness credit | AI-assisted; human owner pending | Pending assignment | Review | feature/data | Pending |
 | P5-CI-01 | Execute V2 contract and PostgreSQL regression suite independently of legacy bootstrap | AI-assisted; human owner pending | Pending assignment | Review | feature/data | Pending |
 | P3-API-01 | Register local V2 API behind explicit non-production flag and enforce request contracts | AI-assisted; human owner pending | Pending assignment | Review | feature/data | Pending |
 | P0-OSM-01 | Append-only OSM checkpoint schema compatibility and required V2 bootstrap | AI-assisted; human owner pending | Pending assignment | Review | feature/data | Pending |

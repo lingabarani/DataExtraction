@@ -49,15 +49,16 @@ compatibility review.
 
 ## Explicit safety boundary
 
-The V2 API router is **not registered** on the active FastAPI gateway. The
-legacy user/workspace principal does not yet establish enterprise tenant
-provisioning and ingestion authorization. Registration must wait until
-persistent identity, tenant membership and permissions are verified.
+The V2 API router is registered only when `ENABLE_LOCAL_V2_API=true` in a non-production environment. The legacy principal does not establish durable enterprise tenant membership; production activation remains forbidden.
 
 A `published` result in this initial vertical slice means only that the
 preliminary local validation gate passed, not that company/contact claims are
 independently verified. Existing stage markers are architectural placeholders,
 not proof of seven fully operational distributed services.
+
+## Field freshness
+
+A general organization verification does not establish field-specific freshness. Missing field verification timestamps are exposed as unknown dimensions and receive zero freshness credit. Future timestamps receive zero credit. Legacy decay constants and scheduling remain pending approved policy integration.
 
 ## Implementation dependencies
 

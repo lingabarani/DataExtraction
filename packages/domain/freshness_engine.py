@@ -55,7 +55,7 @@ class FreshnessEngine:
     @staticmethod
     def _days_since(ts: Optional[datetime], now: datetime) -> float:
         if ts is None:
-            return 365.0  # Treat missing as maximum default decay
+            raise ValueError("Verification timestamp is required for decay calculation")
         if ts.tzinfo is None:
             ts = ts.replace(tzinfo=timezone.utc)
         delta = (now - ts).total_seconds() / 86400.0
@@ -63,9 +63,16 @@ class FreshnessEngine:
 
     def calculate_decay(self, dimension: str, last_verified: Optional[datetime], now: Optional[datetime] = None) -> float:
         """Calculates exponential freshness score for a specific dimension."""
+        if dimension not in DECAY_RATES:
+            raise ValueError("Unknown freshness dimension")
         now_dt = now or datetime.now(timezone.utc)
-        days = self._days_since(last_verified, now_dt)
-        lam = DECAY_RATES.get(dimension, DECAY_RATES["email"])
+        if last_verified is None:
+            return 0.0
+        verified = last_verified if last_verified.tzinfo is not None else last_verified.replace(tzinfo=timezone.utc)
+        if verified > now_dt:
+            return 0.0
+        days = self._days_since(verified, now_dt)
+        lam = DECAY_RATES[dimension]
         score = math.exp(-lam * days)
         return round(min(1.0, max(0.0, score)), 4)
 
@@ -85,12 +92,12 @@ class FreshnessEngine:
         now_dt = now or datetime.now(timezone.utc)
         
         # Calculate dimensional freshness
-        f_website   = self.calculate_decay("website", org_row.get("website_last_verified_at") or org_row.get("last_verified_at"), now_dt)
-        f_email     = self.calculate_decay("email", org_row.get("email_last_verified_at") or org_row.get("last_verified_at"), now_dt)
-        f_executive = self.calculate_decay("executive", org_row.get("executive_last_verified_at") or org_row.get("last_verified_at"), now_dt)
-        f_domain    = self.calculate_decay("domain", org_row.get("domain_last_verified_at") or org_row.get("last_verified_at"), now_dt)
-        f_maps      = self.calculate_decay("maps", org_row.get("maps_last_verified_at") or org_row.get("last_verified_at"), now_dt)
-        f_registry  = self.calculate_decay("registry", org_row.get("registry_last_verified_at") or org_row.get("last_verified_at"), now_dt)
+        f_website   = self.calculate_decay("website", org_row.get("website_last_verified_at"), now_dt)
+        f_email     = self.calculate_decay("email", org_row.get("email_last_verified_at"), now_dt)
+        f_executive = self.calculate_decay("executive", org_row.get("executive_last_verified_at"), now_dt)
+        f_domain    = self.calculate_decay("domain", org_row.get("domain_last_verified_at"), now_dt)
+        f_maps      = self.calculate_decay("maps", org_row.get("maps_last_verified_at"), now_dt)
+        f_registry  = self.calculate_decay("registry", org_row.get("registry_last_verified_at"), now_dt)
 
         # Composite score
         composite = (
@@ -109,6 +116,8 @@ class FreshnessEngine:
             next_verif = next_verif.replace(tzinfo=timezone.utc)
         
         is_calendar_overdue = bool(next_verif and next_verif <= now_dt)
+        unknown_dims = [dimension for dimension in DECAY_RATES
+                        if org_row.get(f"{dimension}_last_verified_at") is None]
         is_decay_stale = bool(composite < REVALIDATION_THRESHOLD)
         is_overdue = is_calendar_overdue or is_decay_stale
 
@@ -147,7 +156,8 @@ class FreshnessEngine:
                 "registry": f_registry,
             },
             "overdue_dimensions": overdue_dims,
-            "recommended_actions": list(set(rec_actions)),
+            "unknown_dimensions": unknown_dims,
+            "recommended_actions": sorted(set(rec_actions)),
         }
 
 
