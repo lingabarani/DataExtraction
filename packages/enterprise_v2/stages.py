@@ -25,9 +25,13 @@ def _canonical_domain(value: str | None) -> str | None:
     raw = value.strip().lower()
     if not raw:
         return None
+    if any(char.isspace() or ord(char) < 32 or ord(char) == 127 for char in raw):
+        raise ValueError("Invalid company domain")
     if "://" not in raw:
         raw = "https://" + raw
     url = urlsplit(raw)
+    if url.scheme not in {"http", "https"}:
+        raise ValueError("Company domain must use HTTP or HTTPS")
     host = (url.hostname or "").rstrip(".")
     if url.username or url.password or url.port not in (None, 80, 443):
         raise ValueError("Company domain must not contain credentials or a nonstandard port")
@@ -91,7 +95,7 @@ def execute_stages(tenant_id: str, observation: Observation, *, as_of: datetime 
     reasons: list[str] = []
     if not name or len(name) < 2:
         reasons.append("missing_company_name")
-    if len(country) != 2 or not country.isalpha():
+    if not re.fullmatch(r"[A-Z]{2}", country):
         reasons.append("invalid_country_code")
     evaluation_time = as_of if as_of is not None else datetime.now(timezone.utc)
     if evaluation_time.tzinfo is None:
@@ -101,8 +105,8 @@ def execute_stages(tenant_id: str, observation: Observation, *, as_of: datetime 
         reasons.append("stale_observation")
     if age_seconds < -policy.max_future_skew_seconds:
         reasons.append("future_observation")
-    if contact_status == "syntax_invalid":
-        reasons.append("invalid_email_syntax")
+    # A rejected optional contact must not block an otherwise eligible company.
+    # Contact status remains separate and the invalid address is not published.
     if not domain:
         reasons.append("missing_domain")
     if policy.require_evidence_url:
@@ -112,12 +116,15 @@ def execute_stages(tenant_id: str, observation: Observation, *, as_of: datetime 
         else:
             try:
                 evidence_parts = urlsplit(evidence_url.strip())
+                # Accessing port validates malformed/non-numeric port values.
+                evidence_port = evidence_parts.port
                 evidence_valid = (
                     evidence_parts.scheme in {"http", "https"}
                     and bool(evidence_parts.hostname)
                     and not evidence_parts.username
                     and not evidence_parts.password
-                    and not any(char.isspace() for char in evidence_url)
+                    and evidence_port in (None, 80, 443)
+                    and not any(char.isspace() or ord(char) < 32 or ord(char) == 127 for char in evidence_url)
                 )
             except ValueError:
                 evidence_valid = False
@@ -126,8 +133,7 @@ def execute_stages(tenant_id: str, observation: Observation, *, as_of: datetime 
 
     confidence = round(
         max(0, 1.0 - (0.35 if "missing_domain" in reasons else 0)
-            - (0.25 if "invalid_email_syntax" in reasons else 0)
-            - (0.4 if any(r in reasons for r in (
+             - (0.4 if any(r in reasons for r in (
                 "missing_company_name", "invalid_country_code",
                 "stale_observation", "future_observation")) else 0)),
         2,

@@ -41,11 +41,11 @@ def test_stale_snapshot_is_quarantined():
     assert "stale_observation" in result.reasons
 
 
-def test_bad_email_is_not_promoted():
+def test_bad_optional_email_does_not_block_company():
     result = execute_stages("tenant-a", sample(contact_email="invalid"))
-    assert not result.accepted
+    assert result.accepted
     assert result.contact_email is None
-    assert "invalid_email_syntax" in result.reasons
+    assert result.contact_status == "syntax_invalid"
 
 
 def test_same_normalized_name_has_stable_id():
@@ -121,3 +121,27 @@ def test_invalid_quality_config_is_rejected():
 def test_missing_evidence_allowed_only_by_explicit_policy():
     policy = ValidationPolicy(require_evidence_url=False)
     assert execute_stages("tenant-a", sample(evidence={}), policy=policy).accepted
+
+@pytest.mark.parametrize("domain", ["ftp://example.org", "https://exam\nple.org", "https://exam ple.org"])
+def test_non_web_or_malformed_company_domain_rejected(domain):
+    with pytest.raises(ValueError, match="domain"):
+        execute_stages("tenant-a", sample(domain=domain))
+
+
+@pytest.mark.parametrize("url", ["https://example.org:bad", "https://example.org:99999", "https://exam\nple.org"])
+def test_malformed_evidence_url_quarantined(url):
+    result = execute_stages("tenant-a", sample(evidence={"source_url": url}))
+    assert not result.accepted
+    assert "invalid_source_evidence_url" in result.reasons
+
+
+def test_non_ascii_country_code_rejected():
+    result = execute_stages("tenant-a", sample(country="éñ"))
+    assert not result.accepted
+    assert "invalid_country_code" in result.reasons
+
+
+def test_optional_contact_does_not_bypass_company_validation():
+    result = execute_stages("tenant-a", sample(contact_email="invalid", evidence={}))
+    assert not result.accepted
+    assert result.contact_status == "syntax_invalid"
