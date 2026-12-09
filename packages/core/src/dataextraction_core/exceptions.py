@@ -1,1 +1,5 @@
-"""packages/core/src/dataextraction_core/exceptions.py — V2.0 target module scaffold."""
+"""Shared target-platform exceptions."""
+
+
+class ConfigurationError(RuntimeError):
+    """Configuration is missing, invalid or unsafe."""

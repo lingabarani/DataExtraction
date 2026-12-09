@@ -1,1 +1,5 @@
-"""packages/core/src/dataextraction_core/configuration/__init__.py — V2.0 target module scaffold."""
+"""Public configuration interface."""
+from .loader import load_settings
+from .settings import Environment, Settings
+
+__all__ = ["Environment", "Settings", "load_settings"]

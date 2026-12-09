@@ -1,8 +1,28 @@
-name: python-ci
+name: Target Python foundation
 on:
-  workflow_dispatch:
+  push:
+    branches: [feature/data]
+    paths:
+      - 'packages/core/**'
+      - 'configuration/**'
+      - 'tests/unit/packages/core/**'
+      - 'apps/api/**'
+      - 'workers/**'
+      - '.github/workflows/python-ci.yml'
+  pull_request:
+    branches: [feature/data]
+permissions:
+  contents: read
 jobs:
-  placeholder:
+  configuration:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PYTHONPATH: packages/core/src
     steps:
-      - run: echo 'V2.0 workflow scaffold'
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install PyYAML==6.0.1 pytest==8.2.1 pytest-asyncio==0.23.7
+      - run: python -m pytest -q tests/unit/packages/core/configuration

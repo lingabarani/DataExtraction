@@ -21,6 +21,7 @@ Done
 
 | ID | Task | Owner | Reviewer | Status | Branch | Architecture Review |
 |---|---|---|---|---|---|---|
+| P0-TARGET-CORE-01 | Implement target shared typed configuration and independent CI | AI-assisted; human owner pending | Pending assignment | Review | feature/data | Pending |
 | P0-AUTH-02 | Require JWT claims and preserve authenticated workspace during refresh | AI-assisted; human owner pending | Pending assignment | Review | feature/data | Pending |
 | P0-MIG-02 | Serialize central PostgreSQL migrations and guarantee session cleanup | AI-assisted; human owner pending | Pending assignment | Review | feature/data | Pending |
 | P2-FRESH-01 | Prevent unverified or future-dated fields receiving freshness credit | AI-assisted; human owner pending | Pending assignment | Review | feature/data | Pending |
