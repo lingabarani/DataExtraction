@@ -126,3 +126,7 @@ Important areas:
 Coverage percentage alone is not a quality guarantee.
 
 Prioritize business-critical and failure-path coverage.
+
+## Independent V2 regression gate
+
+The contract-tests workflow runs the V2 processing, migration integrity, authorization and API tests independently of legacy bootstrap, followed by real PostgreSQL 16 compatibility and publication tests against a disposable database. The trust authentication setting is restricted to the ephemeral CI service; do not reuse it in local shared or production environments. Passing this workflow does not replace the broader backend, security, full pipeline, performance or recovery acceptance gates.
