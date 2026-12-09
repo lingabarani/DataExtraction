@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from packages.enterprise_v2.models import Observation
+from packages.enterprise_v2.policy import ValidationPolicy
 from packages.enterprise_v2.stages import execute_stages
 
 
@@ -91,3 +92,32 @@ def test_freshness_has_reproducible_evaluation_clock():
 def test_naive_evaluation_clock_is_rejected():
     with pytest.raises(ValueError, match="Evaluation timestamp"):
         execute_stages("tenant-a", sample(), as_of=datetime(2026, 12, 9))
+
+
+
+def test_missing_evidence_url_is_quarantined():
+    result = execute_stages("tenant-a", sample(evidence={}))
+    assert not result.accepted
+    assert "missing_source_evidence_url" in result.reasons
+
+
+def test_freshness_policy_is_configurable():
+    as_of = datetime(2026, 12, 9, tzinfo=timezone.utc)
+    snapshot = sample(collected_at=as_of - timedelta(days=40))
+    assert execute_stages("tenant-a", snapshot, as_of=as_of).accepted
+    strict = ValidationPolicy(max_age_days=30)
+    result = execute_stages("tenant-a", snapshot, as_of=as_of, policy=strict)
+    assert not result.accepted
+    assert "stale_observation" in result.reasons
+
+
+def test_invalid_quality_config_is_rejected():
+    with pytest.raises(ValueError):
+        ValidationPolicy(min_confidence=1.5)
+    with pytest.raises(ValueError):
+        ValidationPolicy(max_age_days=0)
+
+
+def test_missing_evidence_allowed_only_by_explicit_policy():
+    policy = ValidationPolicy(require_evidence_url=False)
+    assert execute_stages("tenant-a", sample(evidence={}), policy=policy).accepted
