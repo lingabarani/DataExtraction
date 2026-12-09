@@ -390,7 +390,8 @@ def llm_plan(llm: Any, signals: Dict[str, Any], cfg: Dict[str, Any], running: Li
 
 def workflow_id_for(workflow: str, params: Dict[str, Any], now: Optional[datetime] = None) -> str:
     now = now or datetime.now(timezone.utc)
-    digest = hashlib.sha1(json.dumps(params, sort_keys=True, default=str).encode()).hexdigest()[:10]
+    # This short digest is a non-security workflow grouping key; preserve existing IDs.
+    digest = hashlib.sha1(json.dumps(params, sort_keys=True, default=str).encode(), usedforsecurity=False).hexdigest()[:10]
     return f"planner-{workflow}-{digest}-{now:%Y%m%d%H}"
 
 
