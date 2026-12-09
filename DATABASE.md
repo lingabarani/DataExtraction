@@ -146,3 +146,7 @@ The existing V2 repository writes the required `last_observed_at` field and fenc
 ## OSM checkpoint compatibility (026)
 
 Migration 026 adds checkpoint columns missing from the original migration 006 tables after their relocation into staging_dataextraction. Existing collection timestamps remain NULL when unknown. Apply through the migration process before starting OSM workers. The disposable test bootstrap now explicitly applies migrations 024–026 and fails on their errors; older bootstrap steps still require reconciliation.
+
+## Migration runner concurrency
+
+The central runner takes a nonblocking PostgreSQL session advisory lock before reading the migration ledger and releases it after success or failure. Run migrations using a direct PostgreSQL connection (not a transaction-mode PgBouncer endpoint). A failed unlock closes the session before pool release. Legacy standalone runners do not yet participate in this lock; do not run them concurrently. Historical transaction boundaries and the complete bootstrap chain still require qualification.
