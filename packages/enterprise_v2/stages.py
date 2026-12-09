@@ -57,7 +57,7 @@ def execute_stages(tenant_id: str, observation: Observation, *, as_of: datetime 
     No network calls, LLMs, SMTP probes, or database writes occur here.
     Supply as_of explicitly for reproducible replay and tests.
     """
-    policy = policy if policy is not None else ValidationPolicy()
+    policy = policy if policy is not None else ValidationPolicy.from_environment()
     if not tenant_id or not tenant_id.strip():
         raise ValueError("Tenant identity is required")
     if not observation.source_id.strip() or not observation.external_id.strip():
@@ -107,8 +107,15 @@ def execute_stages(tenant_id: str, observation: Observation, *, as_of: datetime 
         reasons.append("missing_domain")
     if policy.require_evidence_url:
         evidence_url = observation.evidence.get("source_url") if isinstance(observation.evidence, dict) else None
-        if not isinstance(evidence_url, str) or not evidence_url.strip().startswith(("https://", "http://")):
+        if not isinstance(evidence_url, str) or not evidence_url.strip():
             reasons.append("missing_source_evidence_url")
+        else:
+            evidence_parts = urlsplit(evidence_url.strip())
+            if (evidence_parts.scheme not in {"http", "https"}
+                    or not evidence_parts.hostname
+                    or evidence_parts.username or evidence_parts.password
+                    or any(char.isspace() for char in evidence_url)):
+                reasons.append("invalid_source_evidence_url")
 
     confidence = round(
         max(0, 1.0 - (0.35 if "missing_domain" in reasons else 0)
