@@ -110,11 +110,18 @@ def execute_stages(tenant_id: str, observation: Observation, *, as_of: datetime 
         if not isinstance(evidence_url, str) or not evidence_url.strip():
             reasons.append("missing_source_evidence_url")
         else:
-            evidence_parts = urlsplit(evidence_url.strip())
-            if (evidence_parts.scheme not in {"http", "https"}
-                    or not evidence_parts.hostname
-                    or evidence_parts.username or evidence_parts.password
-                    or any(char.isspace() for char in evidence_url)):
+            try:
+                evidence_parts = urlsplit(evidence_url.strip())
+                evidence_valid = (
+                    evidence_parts.scheme in {"http", "https"}
+                    and bool(evidence_parts.hostname)
+                    and not evidence_parts.username
+                    and not evidence_parts.password
+                    and not any(char.isspace() for char in evidence_url)
+                )
+            except ValueError:
+                evidence_valid = False
+            if not evidence_valid:
                 reasons.append("invalid_source_evidence_url")
 
     confidence = round(
