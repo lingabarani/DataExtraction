@@ -1,0 +1,93 @@
+"""Pure-core V2 acceptance tests, requiring no database or network."""
+
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from packages.enterprise_v2.models import Observation
+from packages.enterprise_v2.stages import execute_stages
+
+
+def sample(**overrides):
+    values = {
+        "source_id": "registry",
+        "external_id": "test-123",
+        "company_name": "  Example   Health ",
+        "country": "US",
+        "domain": "https://example.org",
+        "contact_email": "contact@example.org",
+        "collected_at": datetime.now(timezone.utc),
+        "evidence": {"source_url": "https://example.org"},
+    }
+    values.update(overrides)
+    return Observation(**values)
+
+
+def test_valid_snapshot_passes_basic_gate():
+    result = execute_stages("tenant-a", sample())
+    assert result.accepted is True
+    assert result.normalized_name == "Example Health"
+    assert result.normalized_domain == "example.org"
+    assert result.contact_status == "syntax_valid"
+    assert len(result.stage_versions) == 7
+
+
+def test_stale_snapshot_is_quarantined():
+    result = execute_stages(
+        "tenant-a", sample(collected_at=datetime.now(timezone.utc) - timedelta(days=91))
+    )
+    assert not result.accepted
+    assert "stale_observation" in result.reasons
+
+
+def test_bad_email_is_not_promoted():
+    result = execute_stages("tenant-a", sample(contact_email="invalid"))
+    assert not result.accepted
+    assert result.contact_email is None
+    assert "invalid_email_syntax" in result.reasons
+
+
+def test_same_normalized_name_has_stable_id():
+    a = execute_stages("tenant-a", sample(company_name="Example Health"))
+    b = execute_stages("tenant-a", sample(company_name=" Example    Health "))
+    assert a.company_id == b.company_id
+
+
+def test_missing_source_id_rejected():
+    with pytest.raises(ValueError, match="Source"):
+        execute_stages("tenant-a", sample(source_id=""))
+
+
+def test_missing_tenant_id_rejected():
+    with pytest.raises(ValueError, match="Tenant"):
+        execute_stages("", sample())
+
+
+def test_naive_timestamp_rejected():
+    with pytest.raises(ValueError, match="timezone"):
+        execute_stages("tenant-a", sample(collected_at=datetime(2026, 1, 1)))
+
+
+def test_domain_with_credentials_rejected():
+    with pytest.raises(ValueError, match="credentials"):
+        execute_stages("tenant-a", sample(domain="https://user:pass@example.org"))
+
+
+def test_missing_domain_not_published():
+    result = execute_stages("tenant-a", sample(domain=None))
+    assert not result.accepted
+    assert "missing_domain" in result.reasons
+
+
+def test_freshness_has_reproducible_evaluation_clock():
+    fixed_time = datetime(2026, 12, 9, 0, 0, tzinfo=timezone.utc)
+    snapshot = sample(collected_at=fixed_time - timedelta(days=30))
+    first = execute_stages("tenant-a", snapshot, as_of=fixed_time)
+    second = execute_stages("tenant-a", snapshot, as_of=fixed_time)
+    assert first == second
+    assert first.accepted
+
+
+def test_naive_evaluation_clock_is_rejected():
+    with pytest.raises(ValueError, match="Evaluation timestamp"):
+        execute_stages("tenant-a", sample(), as_of=datetime(2026, 12, 9))
