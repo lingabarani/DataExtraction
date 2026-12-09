@@ -66,11 +66,14 @@ def publish(result: StageResult) -> dict[str, Any]:
                 ORDER BY collected_at DESC
                 LIMIT 1
             )
+            RETURNING company_id
             """,
             (result.tenant_id, result.company_id, result.normalized_name,
              result.country, result.normalized_domain, result.industry,
              result.confidence, result.content_hash),
         )
+        if cur.fetchone() is None:
+            return {"status": "ignored_stale", "company_id": result.company_id, "reasons": []}
         return {"status": "published", "company_id": result.company_id, "reasons": []}
 
 
