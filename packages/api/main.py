@@ -229,7 +229,7 @@ def create_app() -> FastAPI:
                 })
             return JSONResponse(
                 status_code=status_code,
-                content={"error": error_title, "detail": "Invalid identifier syntax (expected valid UUID format)" if is_uuid_err else err_str},
+                content={"error": error_title, "detail": "Invalid identifier syntax (expected valid UUID format)" if is_uuid_err else "An unexpected error occurred."},
                 headers=headers,
             )
 
