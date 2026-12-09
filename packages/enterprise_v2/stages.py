@@ -50,11 +50,11 @@ def _fingerprint(observation: Observation) -> str:
     return hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
 
 
-def execute_stages(tenant_id: str, observation: Observation) -> StageResult:
+def execute_stages(tenant_id: str, observation: Observation, *, as_of: datetime | None = None) -> StageResult:
     """Stages 1-5 are deterministic; Stage 6 is the transactional store call.
 
     No network calls, LLMs, SMTP probes, or database writes occur here.
-    This makes the pure core straightforward to replay and test.
+    Supply as_of explicitly for reproducible replay and tests.
     """
     if not tenant_id or not tenant_id.strip():
         raise ValueError("Tenant identity is required")
@@ -91,7 +91,10 @@ def execute_stages(tenant_id: str, observation: Observation) -> StageResult:
         reasons.append("missing_company_name")
     if len(country) != 2 or not country.isalpha():
         reasons.append("invalid_country_code")
-    age_seconds = (datetime.now(timezone.utc) - ts.astimezone(timezone.utc)).total_seconds()
+    evaluation_time = as_of if as_of is not None else datetime.now(timezone.utc)
+    if evaluation_time.tzinfo is None:
+        raise ValueError("Evaluation timestamp must be timezone-aware")
+    age_seconds = (evaluation_time.astimezone(timezone.utc) - ts.astimezone(timezone.utc)).total_seconds()
     if age_seconds > 90 * 86400:
         reasons.append("stale_observation")
     if age_seconds < -300:
