@@ -1,0 +1,29 @@
+# DataExtraction V2.0 Worker Pool Profiles (aligned with packages/temporal/config.py)
+pools:
+  registry:
+    queue: registry-ingestion-queue
+    max_concurrent_activities: 6
+  geospatial:
+    queue: geospatial-domain-queue
+    max_concurrent_activities: 10
+  website_intelligence:
+    queue: website-intelligence-queue
+    max_concurrent_activities: 8
+  identity:
+    queue: identity-clustering-queue
+    max_concurrent_activities: 8
+  email_enrichment:
+    queue: email-enrichment-queue
+    max_concurrent_activities: 10
+  executive:
+    queue: executive-contact-queue
+    max_concurrent_activities: 8
+  governance:
+    queue: governance-quality-queue
+    max_concurrent_activities: 8
+  search:
+    queue: search-persistence-queue
+    max_concurrent_activities: 12
+  freshness:
+    queue: governance-quality-queue
+    schedule: revalidation-sweep

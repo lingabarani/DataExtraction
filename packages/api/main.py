@@ -11,6 +11,7 @@ Production application entry point with:
 
 import asyncio
 import logging
+import os
 import sys
 import time
 from contextlib import asynccontextmanager
@@ -137,11 +138,36 @@ async def lifespan(app: FastAPI):
 # Application factory
 # ---------------------------------------------------------------------------
 
+def _init_sentry_if_configured() -> None:
+    """Initialize Sentry SDK only when SENTRY_DSN is explicitly configured."""
+    dsn = os.getenv("SENTRY_DSN", "").strip()
+    if not dsn:
+        return
+    try:
+        import sentry_sdk
+        traces_rate = float(os.getenv("SENTRY_TRACES_SAMPLE_RATE", "0.1"))
+        sentry_sdk.init(
+            dsn=dsn,
+            environment=os.getenv("SENTRY_ENVIRONMENT", "development"),
+            traces_sample_rate=max(0.0, min(traces_rate, 1.0)),
+        )
+        logger.info("Sentry SDK initialized (environment=%s)", os.getenv("SENTRY_ENVIRONMENT", "development"))
+    except ImportError:
+        logger.warning("SENTRY_DSN is set but sentry_sdk is not installed.")
+    except Exception as exc:
+        logger.warning("Failed to initialize Sentry SDK: %s", exc)
+
+
 def create_app() -> FastAPI:
     """
     FastAPI application factory.
     Registers all routers exactly once — no duplicate registrations.
     """
+    _init_sentry_if_configured()
+    docs_enabled = (
+        not config_manager.is_production
+        or os.getenv("ENABLE_API_DOCS", "false").strip().lower() in ("1", "true", "yes", "on")
+    )
     app = FastAPI(
         title="DataExtraction Enterprise API Gateway",
         description=(
@@ -149,9 +175,9 @@ def create_app() -> FastAPI:
             "& Knowledge Graph Gateway — DataExtraction Platform v3"
         ),
         version="3.0.0",
-        docs_url="/api/docs",
-        redoc_url="/api/redoc",
-        openapi_url="/api/openapi.json",
+        docs_url="/api/docs" if docs_enabled else None,
+        redoc_url="/api/redoc" if docs_enabled else None,
+        openapi_url="/api/openapi.json" if docs_enabled else None,
         lifespan=lifespan,
     )
 
@@ -271,7 +297,9 @@ def create_app() -> FastAPI:
     # ── Root redirect ─────────────────────────────────────────────────────────
     @app.get("/", include_in_schema=False)
     def root():
-        return RedirectResponse(url="/api/docs")
+        if docs_enabled:
+            return RedirectResponse(url="/api/docs")
+        return {"service": "dataextraction-api", "version": "3.0.0", "status": "ok"}
 
     return app
 

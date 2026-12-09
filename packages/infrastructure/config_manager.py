@@ -540,20 +540,43 @@ class ConfigManager:
         Includes cloud port-25 bypass, authenticated relay, and DNS fallback options.
         """
         return {
-            "probe_from": self.get("SMTP_PROBE_FROM", "verify@oneextraction.com"),
-            "probe_ehlo": self.get("SMTP_PROBE_EHLO", "mail.oneextraction.com"),
-            "timeout": float(self.get("SMTP_TIMEOUT_SECONDS", 5.0)),
+            "probe_from": self.get("SMTP_PROBE_FROM", "verify@dataextraction.internal"),
+            "probe_ehlo": self.get("SMTP_PROBE_EHLO_DOMAIN", self.get("SMTP_PROBE_EHLO", "dataextraction.internal")),
+            "timeout": float(self.get("SMTP_PROBE_TIMEOUT", self.get("SMTP_TIMEOUT_SECONDS", 5.0))),
             "rate_limit_delay": float(self.get("SMTP_PROBE_RATE_LIMIT_DELAY", 0.5)),
             "candidate_prefixes": [
                 p.strip() for p in self.get("SMTP_CANDIDATE_PREFIXES", "info,contact,hello,office,sales").split(",") if p.strip()
             ],
             "max_mx_hosts_to_try": int(self.get("SMTP_MAX_MX_HOSTS", 3)),
-            "relay_host": self.get("SMTP_RELAY_HOST", None),
-            "relay_port": int(self.get("SMTP_RELAY_PORT", 587)),
-            "relay_user": self.get("SMTP_RELAY_USER", None),
-            "relay_password": self.get("SMTP_RELAY_PASSWORD", None),
+            "relay_host": self.get("SMTP_RELAY_HOST") or self.get("SMTP_HOST") or None,
+            "relay_port": int(self.get("SMTP_RELAY_PORT") or self.get("SMTP_PORT") or 587),
+            "relay_user": self.get("SMTP_RELAY_USER") or self.get("SMTP_USER") or None,
+            "relay_password": self.get("SMTP_RELAY_PASSWORD") or self.get("SMTP_PASSWORD") or None,
             "probe_port": int(self.get("SMTP_PROBE_PORT", 25)),
             "fallback_mx_on_blocked_port": str(self.get("SMTP_FALLBACK_MX_ON_BLOCKED_PORT", "true")).lower() == "true",
+        }
+
+    def get_alert_email_config(self) -> Dict[str, Any]:
+        """Retrieve SMTP alert email configuration from environment/secrets."""
+        return {
+            "enabled": str(self.get("ALERT_EMAIL_ENABLED", "false")).strip().lower() in ("1", "true", "yes", "on"),
+            "host": (self.get("SMTP_HOST") or "").strip(),
+            "port": int(self.get("SMTP_PORT") or 587),
+            "user": (self.get("SMTP_USER") or "").strip(),
+            "password": self.get("SMTP_PASSWORD") or "",
+            "recipient": (self.get("ALERT_RECIPIENT_EMAIL") or self.get("SMTP_USER") or "").strip(),
+            "timeout": float(self.get("SMTP_ALERT_TIMEOUT_SECONDS", 10.0)),
+        }
+
+    def get_cleanup_retention_config(self) -> Dict[str, Any]:
+        """Retrieve configurable retention and stale-job thresholds for maintenance cleanup."""
+        return {
+            "email_job_stale_hours": max(1, int(self.get("EMAIL_JOB_STALE_HOURS", 24))),
+            "dlq_retention_days": max(1, int(self.get("DLQ_RETENTION_DAYS", 30))),
+            "lakehouse_queue_retention_days": max(1, int(self.get("LAKEHOUSE_QUEUE_RETENTION_DAYS", 7))),
+            "discovery_cache_cleanup_enabled": str(
+                self.get("DISCOVERY_CACHE_CLEANUP_ENABLED", "true")
+            ).strip().lower() in ("1", "true", "yes", "on"),
         }
 
     # ── Ollama LLM Configuration ──────────────────────────────────────────────

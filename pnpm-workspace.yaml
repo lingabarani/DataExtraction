@@ -1,0 +1,4 @@
+packages:
+  - "frontend"
+  - "apps/admin-portal"
+  - "apps/customer-portal"

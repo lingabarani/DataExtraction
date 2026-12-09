@@ -1,0 +1,54 @@
+# Development Tasks
+
+## Purpose
+
+Shared lightweight task board for two developers.
+
+This file is not a replacement for the team's ticket system. It provides repository-local visibility so both developers and AI agents know who owns current work.
+
+## Status Values
+
+```text
+Backlog
+Ready
+In Progress
+Blocked
+Review
+Done
+```
+
+## Active Tasks
+
+| ID | Task | Owner | Reviewer | Status | Branch | Architecture Review |
+|---|---|---|---|---|---|---|
+| - | Add current tasks here | - | - | Backlog | - | No |
+
+## Ownership Rules
+
+- One primary owner per task.
+- One peer reviewer.
+- Do not edit the same high-conflict module simultaneously without coordination.
+- Migration changes must coordinate sequence/numbering.
+- Central orchestration changes must be announced here.
+
+## AI Usage
+
+Before an AI agent begins work, provide:
+
+```text
+Task ID:
+Owner:
+Allowed scope:
+Acceptance criteria:
+Relevant docs:
+```
+
+## Blocking Issues
+
+| Issue | Owner | Dependency | Next Action |
+|---|---|---|---|
+| - | - | - | - |
+
+## Recently Completed
+
+Move completed entries here only if useful for short-term coordination. Long-term history belongs in Git and the ticket system.

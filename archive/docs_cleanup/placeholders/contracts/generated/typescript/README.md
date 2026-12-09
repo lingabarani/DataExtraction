@@ -1,0 +1,1 @@
+# Generated TypeScript Contract Types

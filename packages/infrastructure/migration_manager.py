@@ -22,7 +22,11 @@ _REPO_ROOT = _CURRENT_DIR.parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-_MIGRATIONS_DIR = _CURRENT_DIR / "migrations"
+_MIGRATIONS_DIR = (
+    _REPO_ROOT / "data" / "migrations" / "onprem-postgres"
+    if (_REPO_ROOT / "data" / "migrations" / "onprem-postgres").exists()
+    else _CURRENT_DIR / "migrations"
+)
 
 from packages.infrastructure.db_connector import get_connection, release_connection, DATABASE_TYPE
 

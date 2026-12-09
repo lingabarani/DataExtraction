@@ -21,7 +21,7 @@ from typing import Optional
 
 from fastapi import APIRouter, HTTPException, status
 from fastapi import Depends
-from passlib.context import CryptContext
+import bcrypt
 from jose import jwt
 from pydantic import BaseModel, EmailStr, field_validator
 
@@ -32,28 +32,22 @@ logger = logging.getLogger("dataextraction.auth")
 
 router = APIRouter(tags=["auth"])
 
-# ---------------------------------------------------------------------------
-# Password hashing context — created lazily on first use so bcrypt's C
-# extension (50-100ms import cost) is not loaded at module import time.
-# ---------------------------------------------------------------------------
-_pwd_ctx_cache = None
-
-
-def _get_pwd_ctx():
-    """Return the bcrypt CryptContext, creating it on first call only."""
-    global _pwd_ctx_cache
-    if _pwd_ctx_cache is None:
-        _pwd_ctx_cache = CryptContext(schemes=["bcrypt"], deprecated="auto", bcrypt__rounds=12)
-    return _pwd_ctx_cache
-
-
 def _hash_password(plain: str) -> str:
-    return _get_pwd_ctx().hash(plain)
+    pw_bytes = plain.encode("utf-8")[:72]
+    return bcrypt.hashpw(pw_bytes, bcrypt.gensalt(rounds=12)).decode("utf-8")
 
 
 def _verify_password(plain: str, hashed_or_plain: str) -> bool:
     if hashed_or_plain.startswith(("$2b$", "$2a$", "$2y$")):
-        return _get_pwd_ctx().verify(plain, hashed_or_plain)
+        try:
+            return bcrypt.checkpw(plain.encode("utf-8")[:72], hashed_or_plain.encode("utf-8"))
+        except Exception as exc:
+            logger.warning("bcrypt verification error: %s", exc)
+            return False
+    if config_manager.is_production:
+        logger.error("Rejected non-bcrypt credential verification attempt in production mode.")
+        return False
+    logger.warning("Verifying non-bcrypt credential in non-production mode; migrate to bcrypt hash.")
     import hmac
     return hmac.compare_digest(plain.encode(), hashed_or_plain.encode())
 

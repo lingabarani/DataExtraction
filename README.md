@@ -130,7 +130,7 @@ python -m uvicorn packages.api.main:app --host 127.0.0.1 --port 8000
 cd frontend; npm run dev                              # then open http://localhost:3000/search
 ```
 
-Sources, API, test command and known limits: [docs/operations/discovery.md](docs/operations/discovery.md).
+Sources, API, test command and architecture: [ARCHITECTURE.md](ARCHITECTURE.md) and [API.md](API.md).
 
 ## Autonomous AI layer
 
@@ -141,13 +141,14 @@ Sources, API, test command and known limits: [docs/operations/discovery.md](docs
 * **Deep place data**: details, services, address, contacts, people and all reviews for Google Maps places,
   stored in staging_dataextraction.place_*. Start with POST /api/v1/places/extract.
 * **Autonomy planner**: every 15 minutes the planner decides which allowed workflows to start. It ships in dry-run mode.
-* Setup, key rotation, AWS switch and privacy settings: [docs/operations/autonomous-ai.md](docs/operations/autonomous-ai.md).
+* Setup, operations, and runbooks: [DEPLOYMENT.md](DEPLOYMENT.md) and [docs/operations/runbook.md](docs/operations/runbook.md).
 
 ## Task queues
 
-The platform runs seven agent workers (see packages/temporal/config.py). The older per-source queues are
-served by them: ederal-ingestion by the registry worker, gmaps-extraction and osm-extraction by the
-geospatial worker, storage-ops by the governance worker.
+The platform defines eight agent task queues in `packages/temporal/config.py` (`registry-ingestion-queue`,
+`geospatial-domain-queue`, `website-intelligence-queue`, `identity-clustering-queue`, `email-enrichment-queue`,
+`executive-contact-queue`, `governance-quality-queue`, and `search-persistence-queue`). Older per-source queues
+(`federal-ingestion`, `gmaps-extraction`, `osm-extraction`, `storage-ops`) map to these worker pools.
 
 ---
 
@@ -195,7 +196,7 @@ All workflows support **Signal** (pause/resume/cancel) and **Query** (live statu
 
 ## Contributing
 
-See [docs/development/getting-started.md](docs/development/getting-started.md).
+See [DEVELOPMENT.md](DEVELOPMENT.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Key rules:
 1. **Never modify scraper business logic** — only activity wrapper files may change

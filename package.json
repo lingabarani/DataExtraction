@@ -1,0 +1,8 @@
+{
+  "name": "dataextraction-monorepo",
+  "private": true,
+  "scripts": {
+    "typecheck": "pnpm --filter @dataextraction/web typecheck",
+    "build": "pnpm --filter @dataextraction/web build"
+  }
+}

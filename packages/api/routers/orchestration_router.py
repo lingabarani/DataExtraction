@@ -15,7 +15,7 @@ import logging
 import os
 import time
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional, Tuple, Union
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -711,13 +711,56 @@ async def get_orchestration_header_status(
     }
 
 
+async def _fetch_temporal_queue_telemetry(queue_names: List[str]) -> Tuple[bool, Dict[str, Dict[str, Any]]]:
+    """Query Temporal DescribeTaskQueue for real poller counts and backlog hints."""
+    import asyncio
+    try:
+        from temporalio.api.enums.v1 import TaskQueueType
+        from temporalio.api.taskqueue.v1 import TaskQueue
+        from temporalio.api.workflowservice.v1 import DescribeTaskQueueRequest
+        from packages.temporal.config import TEMPORAL_NAMESPACE
+
+        client = await get_temporal_client(timeout_seconds=1.0)
+    except Exception as exc:
+        logger.debug("Temporal unavailable for queue telemetry: %s", exc)
+        return False, {}
+
+    async def _probe(q_name: str) -> Tuple[str, Dict[str, Any]]:
+        try:
+            resp = await asyncio.wait_for(
+                client.workflow_service.describe_task_queue(
+                    DescribeTaskQueueRequest(
+                        namespace=TEMPORAL_NAMESPACE,
+                        task_queue=TaskQueue(name=q_name),
+                        task_queue_type=TaskQueueType.TASK_QUEUE_TYPE_ACTIVITY,
+                        include_task_queue_status=True,
+                    )
+                ),
+                timeout=1.0,
+            )
+            workers = len(getattr(resp, "pollers", []) or [])
+            tq_status = getattr(resp, "task_queue_status", None)
+            pending = int(getattr(tq_status, "backlog_count_hint", 0) or 0) if tq_status else 0
+            return q_name, {
+                "workers": workers,
+                "pending": pending,
+                "status": "ACTIVE" if workers > 0 else "IDLE",
+            }
+        except Exception as exc:
+            logger.debug("DescribeTaskQueue failed for %s: %s", q_name, exc)
+            return q_name, {"workers": 0, "pending": 0, "status": "UNKNOWN"}
+
+    pairs = await asyncio.gather(*(_probe(q) for q in queue_names))
+    return True, dict(pairs)
+
+
 @router.get("/queues/status")
 async def get_orchestration_queues_status(
     current_user: UserPrincipal = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """
-    Returns real-time queue depths, worker counts, and throughput metrics across all 7 agent queues.
-    Completed counts are sourced from live PostgreSQL row counts, not static constants.
+    Returns real-time queue depths, live Temporal poller counts, and DB completion counts
+    across the 7 agent task queues. Never fabricates active worker counts when Temporal is offline.
     """
     from datetime import datetime, timezone
     from packages.temporal.config import (
@@ -725,104 +768,43 @@ async def get_orchestration_queues_status(
         QUEUE_EMAIL_ENRICHMENT, QUEUE_EXECUTIVE, QUEUE_GOVERNANCE, QUEUE_SEARCH,
     )
 
-    # Fetch live DB counts — fast (sub-200ms) with socket guard
-    db = _get_live_database_metrics()
-
-    queues = [
-        {
-            "id": "registry-ingestion-queue",
-            "name": QUEUE_REGISTRY,
-            "agent": "Agent 1: Registry Harvester",
-            "workers": 8,
-            "pending": 0,
-            "running": 0,
-            "completed": db["staging_companies"],
-            "failed": 0,
-            "retrying": 0,
-            "avg_wait_ms": 12,
-            "status": "NOMINAL",
-        },
-        {
-            "id": "geospatial-domain-queue",
-            "name": QUEUE_GEOSPATIAL,
-            "agent": "Agent 2: Spatial & Domain Harvester",
-            "workers": 6,
-            "pending": 0,
-            "running": 0,
-            "completed": db["geo_localized"],
-            "failed": 0,
-            "retrying": 0,
-            "avg_wait_ms": 18,
-            "status": "NOMINAL",
-        },
-        {
-            "id": "identity-clustering-queue",
-            "name": QUEUE_IDENTITY,
-            "agent": "Agent 3: Identity & Splink 5.0",
-            "workers": 4,
-            "pending": 0,
-            "running": 0,
-            "completed": db["working_orgs"],
-            "failed": 0,
-            "retrying": 0,
-            "avg_wait_ms": 45,
-            "status": "NOMINAL",
-        },
-        {
-            "id": "email-enrichment-queue",
-            "name": QUEUE_EMAIL_ENRICHMENT,
-            "agent": "Agent 7: Email Discovery & Validation",
-            "workers": 12,
-            "pending": 0,
-            "running": 0,
-            "completed": db["working_emails"],
-            "failed": 0,
-            "retrying": 0,
-            "avg_wait_ms": 85,
-            "status": "IDLE",
-        },
-        {
-            "id": "executive-contact-queue",
-            "name": QUEUE_EXECUTIVE,
-            "agent": "Agent 4: Executive Discovery",
-            "workers": 8,
-            "pending": 0,
-            "running": 0,
-            "completed": db["master_persons"],
-            "failed": 0,
-            "retrying": 0,
-            "avg_wait_ms": 15,
-            "status": "IDLE",
-        },
-        {
-            "id": "governance-quality-queue",
-            "name": QUEUE_GOVERNANCE,
-            "agent": "Agent 5: Governance & Certification",
-            "workers": 6,
-            "pending": 0,
-            "running": 0,
-            "completed": db["master_orgs"],
-            "failed": 0,
-            "retrying": 0,
-            "avg_wait_ms": 14,
-            "status": "IDLE",
-        },
-        {
-            "id": "search-persistence-queue",
-            "name": QUEUE_SEARCH,
-            "agent": "Agent 6: Search, CDC & OneReach",
-            "workers": 4,
-            "pending": 0,
-            "running": 0,
-            "completed": db["search_projections"],
-            "failed": 0,
-            "retrying": 0,
-            "avg_wait_ms": 22,
-            "status": "IDLE",
-        },
+    queue_specs = [
+        ("registry-ingestion-queue", QUEUE_REGISTRY, "Agent 1: Registry Harvester", "staging_companies"),
+        ("geospatial-domain-queue", QUEUE_GEOSPATIAL, "Agent 2: Spatial & Domain Harvester", "geo_localized"),
+        ("identity-clustering-queue", QUEUE_IDENTITY, "Agent 3: Identity & Splink 5.0", "working_orgs"),
+        ("email-enrichment-queue", QUEUE_EMAIL_ENRICHMENT, "Agent 7: Email Discovery & Validation", "working_emails"),
+        ("executive-contact-queue", QUEUE_EXECUTIVE, "Agent 4: Executive Discovery", "master_persons"),
+        ("governance-quality-queue", QUEUE_GOVERNANCE, "Agent 5: Governance & Certification", "master_orgs"),
+        ("search-persistence-queue", QUEUE_SEARCH, "Agent 6: Search, CDC & OneReach", "search_projections"),
     ]
+
+    db = _get_live_database_metrics()
+    temporal_reachable, live_tq = await _fetch_temporal_queue_telemetry([spec[1] for spec in queue_specs])
+
+    queues = []
+    for q_id, q_name, agent_label, db_key in queue_specs:
+        tq_info = live_tq.get(q_name, {})
+        workers = int(tq_info.get("workers", 0))
+        pending = int(tq_info.get("pending", 0))
+        q_status = tq_info.get("status") if temporal_reachable else "OFFLINE"
+        queues.append({
+            "id": q_id,
+            "name": q_name,
+            "agent": agent_label,
+            "workers": workers,
+            "pending": pending,
+            "running": 0,
+            "completed": db[db_key],
+            "failed": 0,
+            "retrying": 0,
+            "avg_wait_ms": 0,
+            "status": q_status,
+        })
+
     return {
         "status": "SUCCESS",
+        "temporal_reachable": temporal_reachable,
+        "telemetry_source": "temporal_live" if temporal_reachable else "temporal_offline",
         "total_active_workers": sum(q["workers"] for q in queues),
         "total_pending_tasks": sum(q["pending"] for q in queues),
         "queues": queues,
