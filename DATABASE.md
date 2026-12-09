@@ -142,3 +142,7 @@ The migration manager checks the complete applied history before executing pendi
 ## V2 relational publication slice (migration 025)
 
 The existing V2 repository writes the required `last_observed_at` field and fences the canonical update on strictly increasing source-observation time. Exact replay and equal-time conflicts do not overwrite trusted state. A rejected stored observation cannot be promoted merely by replay under a different validation policy. Explicit reprocessing, durable conflict resolution and the target DuckLake publication adapter remain pending. Search remains tenant-scoped, and LIKE metacharacters are escaped as literal input. The PostgreSQL integration tests require a fresh disposable database via `V2_TEST_POSTGRES_DSN`.
+
+## OSM checkpoint compatibility (026)
+
+Migration 026 adds checkpoint columns missing from the original migration 006 tables after their relocation into staging_dataextraction. Existing collection timestamps remain NULL when unknown. Apply through the migration process before starting OSM workers. The disposable test bootstrap now explicitly applies migrations 024–026 and fails on their errors; older bootstrap steps still require reconciliation.

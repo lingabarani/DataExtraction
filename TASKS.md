@@ -21,6 +21,7 @@ Done
 
 | ID | Task | Owner | Reviewer | Status | Branch | Architecture Review |
 |---|---|---|---|---|---|---|
+| P0-OSM-01 | Append-only OSM checkpoint schema compatibility and required V2 bootstrap | AI-assisted; human owner pending | Pending assignment | Review | feature/data | Pending |
 | P4-AUTH-01 | Reject invalid supplied tokens and non-boolean administrator claims | AI-assisted; human owner pending | Pending assignment | Review | feature/data | Pending |
 | P1-VAL-01 | Separate company eligibility from invalid optional contact and reject malformed web identifiers | AI-assisted; human owner pending | Pending assignment | Review | feature/data | Pending |
 | P2-PUB-01 | Fix relational publication version fence and literal search; add PostgreSQL integration tests | AI-assisted; human owner pending | Pending assignment | Review | feature/data | Pending |

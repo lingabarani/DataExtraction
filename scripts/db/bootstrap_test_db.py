@@ -183,6 +183,17 @@ def bootstrap():
         except Exception as e:
             logger.warning("Notice on public schema: %s", e)
 
+        # Required V2 and checkpoint compatibility migrations must not be silently skipped.
+        for m_name in (
+            "024_v2_observation_master_search.sql",
+            "025_v2_company_observation_order.sql",
+            "026_osm_checkpoint_compatibility.sql",
+        ):
+            sql_path = MIGRATIONS_DIR / m_name
+            if not sql_path.is_file():
+                raise FileNotFoundError(sql_path)
+            execute_sql_file(conn, sql_path)
+
         # Phase 8: Verification Query
         with conn.cursor() as cur:
             cur.execute("""
