@@ -9,7 +9,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
-from packages.api.dependencies import UserPrincipal, get_current_user
+from packages.api.dependencies import UserPrincipal, get_current_user, require_admin
 
 from .models import Observation
 from .repository import publish, search
@@ -33,7 +33,7 @@ class ObservationInput(BaseModel):
 @router.post("/observations")
 def ingest_observation(
     body: ObservationInput,
-    user: UserPrincipal = Depends(get_current_user),
+    user: UserPrincipal = Depends(require_admin),
 ):
     # The tenant is always taken from the authenticated principal.
     # Do not allow callers to submit a tenant_id in this request.
