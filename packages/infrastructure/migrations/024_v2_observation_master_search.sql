@@ -34,6 +34,6 @@ CREATE TABLE IF NOT EXISTS enterprise_v2.companies (
 );
 CREATE INDEX IF NOT EXISTS idx_v2_companies_tenant_name
   ON enterprise_v2.companies(tenant_id, lower(name));
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
 CREATE INDEX IF NOT EXISTS idx_v2_companies_name_trgm
   ON enterprise_v2.companies USING gin(name gin_trgm_ops);
--- The extension is required for the preceding index. Create it first.
