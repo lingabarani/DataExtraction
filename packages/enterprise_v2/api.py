@@ -40,6 +40,7 @@ def ingest_observation(
     # Do not allow callers to submit a tenant_id in this request.
     # Server configuration failures are not malformed client observations.
     policy = ValidationPolicy.from_environment()
+    policy = ValidationPolicy.from_environment()
     try:
         processed = execute_stages(
             user.workspace_id,
