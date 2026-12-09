@@ -56,7 +56,7 @@ def _verify_password(plain: str, hashed_or_plain: str) -> bool:
 # JWT helpers
 # ---------------------------------------------------------------------------
 
-def _build_token(email: str, name: str, user_id: str, is_admin: bool) -> str:
+def _build_token(email: str, name: str, user_id: str, is_admin: bool, workspace_id: str) -> str:
     """Creates a signed JWT with standard claims."""
     algorithm = config_manager.get_jwt_algorithm().upper()
     expire_hours = config_manager.get_jwt_expiration_hours()
@@ -66,7 +66,7 @@ def _build_token(email: str, name: str, user_id: str, is_admin: bool) -> str:
         "name": name,
         "uid": user_id,
         "is_admin": is_admin,
-        "workspace_id": "ws-001",
+        "workspace_id": workspace_id,
         "iat": now,
         "exp": now + timedelta(hours=expire_hours),
     }
@@ -158,25 +158,27 @@ def login(body: LoginRequest) -> AuthResponse:
 
     if not (email_match and password_match):
         # Log failed attempt without revealing which field was wrong
-        logger.warning("Failed login attempt for email: %s", body.email)
+        logger.warning("Failed administrator login attempt")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password.",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    logger.info("Successful login for user: %s", body.email)
+    logger.info("Successful administrator login")
+    workspace_id = config_manager.get_operator_principal_config()["workspace_id"]
     token = _build_token(
         email=body.email,
         name=admin.get("name", "Admin"),
         user_id="admin-001",
         is_admin=True,
+        workspace_id=workspace_id,
     )
     ws_name = config_manager.get("WORKSPACE_NAME", "DataExtraction")
     return AuthResponse(
         token=token,
         user=UserProfile(id="admin-001", name=admin.get("name", "Admin"), email=body.email),
-        workspace=WorkspaceProfile(id="ws-001", name=ws_name, slug="dataextraction"),
+        workspace=WorkspaceProfile(id=workspace_id, name=ws_name, slug="dataextraction"),
     )
 
 
@@ -200,7 +202,8 @@ def register(body: RegisterRequest) -> AuthResponse:
             detail="Self-registration is not available. Contact your administrator.",
         )
 
-    logger.info("User registration requested for: %s", body.email)
+    logger.info("Development registration requested")
+    workspace_id = config_manager.get_operator_principal_config()["workspace_id"]
     user_id = f"user-{os.urandom(4).hex()}"
     ws_name = body.workspaceName or config_manager.get("WORKSPACE_NAME", "DataExtraction")
     ws_slug = ws_name.lower().replace(" ", "-")
@@ -210,11 +213,12 @@ def register(body: RegisterRequest) -> AuthResponse:
         name=body.name,
         user_id=user_id,
         is_admin=False,
+        workspace_id=workspace_id,
     )
     return AuthResponse(
         token=token,
         user=UserProfile(id=user_id, name=body.name, email=body.email),
-        workspace=WorkspaceProfile(id="ws-001", name=ws_name, slug=ws_slug),
+        workspace=WorkspaceProfile(id=workspace_id, name=ws_name, slug=ws_slug),
     )
 
 
@@ -230,6 +234,7 @@ def get_current_user_profile(user: UserPrincipal = Depends(get_current_user)) ->
         name=user.name,
         user_id=user.id,
         is_admin=user.is_admin,
+        workspace_id=user.workspace_id,
     )
     ws_name = config_manager.get("WORKSPACE_NAME", "DataExtraction")
     return AuthResponse(

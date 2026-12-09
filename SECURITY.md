@@ -115,3 +115,7 @@ See `docs/operations/runbook.md`.
 ## Supplied credential handling
 
 Invalid or expired supplied bearer/query tokens always return 401, including local operator mode. Only an absent token may use the explicitly configured non-production operator fallback. A JWT grants administrator privileges only when its `is_admin` claim is the JSON boolean `true`. This does not replace the pending durable identity provider and tenant-membership implementation.
+
+## Workspace claim integrity
+
+Signed tokens must contain expiration, subject and a nonblank string workspace identifier. Profile refresh retains the authenticated workspace instead of assigning a default tenant. Legacy login and development registration use the configured operator workspace. This is not durable tenant membership or production RBAC; those remain release blockers. Tokens missing the required claims must be replaced through login.

@@ -56,7 +56,7 @@ def _decode_token(token: str) -> dict:
         if algorithm.startswith("RS")
         else config_manager.get_jwt_secret()
     )
-    return jwt.decode(token, key, algorithms=[algorithm])
+    return jwt.decode(token, key, algorithms=[algorithm], options={"require_exp": True, "require_sub": True})
 
 
 # ---------------------------------------------------------------------------
@@ -118,10 +118,18 @@ def get_current_user(
         )
 
     subject = payload.get("sub") or payload.get("email")
-    if not subject:
+    if not isinstance(subject, str) or not subject.strip():
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token payload is missing subject identifier.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    workspace = payload.get("workspace_id")
+    if not isinstance(workspace, str) or not workspace.strip():
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token payload is missing a valid workspace identifier.",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
@@ -129,7 +137,7 @@ def get_current_user(
         id=str(payload.get("uid") or subject),
         email=str(subject),
         name=str(payload.get("name") or "User"),
-        workspace_id=str(payload.get("workspace_id") or "ws-001"),
+        workspace_id=workspace,
         is_admin=payload.get("is_admin") is True,
     )
 
