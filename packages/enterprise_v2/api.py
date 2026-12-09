@@ -38,11 +38,13 @@ def ingest_observation(
 ):
     # The tenant is always taken from the authenticated principal.
     # Do not allow callers to submit a tenant_id in this request.
+    # Server configuration failures are not malformed client observations.
+    policy = ValidationPolicy.from_environment()
     try:
         processed = execute_stages(
             user.workspace_id,
             Observation(**body.model_dump()),
-            policy=ValidationPolicy.from_environment(),
+            policy=policy,
         )
     except ValueError as exc:
         # Invalid client observations should not become an internal server error.
