@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
 from .models import Observation, StageResult
+from .policy import ValidationPolicy
 
 _EMAIL = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 _DOMAIN = re.compile(r"^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
@@ -50,12 +51,13 @@ def _fingerprint(observation: Observation) -> str:
     return hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
 
 
-def execute_stages(tenant_id: str, observation: Observation, *, as_of: datetime | None = None) -> StageResult:
+def execute_stages(tenant_id: str, observation: Observation, *, as_of: datetime | None = None, policy: ValidationPolicy | None = None) -> StageResult:
     """Stages 1-5 are deterministic; Stage 6 is the transactional store call.
 
     No network calls, LLMs, SMTP probes, or database writes occur here.
     Supply as_of explicitly for reproducible replay and tests.
     """
+    policy = policy if policy is not None else ValidationPolicy()
     if not tenant_id or not tenant_id.strip():
         raise ValueError("Tenant identity is required")
     if not observation.source_id.strip() or not observation.external_id.strip():
@@ -95,14 +97,18 @@ def execute_stages(tenant_id: str, observation: Observation, *, as_of: datetime 
     if evaluation_time.tzinfo is None:
         raise ValueError("Evaluation timestamp must be timezone-aware")
     age_seconds = (evaluation_time.astimezone(timezone.utc) - ts.astimezone(timezone.utc)).total_seconds()
-    if age_seconds > 90 * 86400:
+    if age_seconds > policy.max_age_days * 86400:
         reasons.append("stale_observation")
-    if age_seconds < -300:
+    if age_seconds < -policy.max_future_skew_seconds:
         reasons.append("future_observation")
     if contact_status == "syntax_invalid":
         reasons.append("invalid_email_syntax")
     if not domain:
         reasons.append("missing_domain")
+    if policy.require_evidence_url:
+        evidence_url = observation.evidence.get("source_url") if isinstance(observation.evidence, dict) else None
+        if not isinstance(evidence_url, str) or not evidence_url.strip().startswith(("https://", "http://")):
+            reasons.append("missing_source_evidence_url")
 
     confidence = round(
         max(0, 1.0 - (0.35 if "missing_domain" in reasons else 0)
@@ -112,7 +118,7 @@ def execute_stages(tenant_id: str, observation: Observation, *, as_of: datetime 
                 "stale_observation", "future_observation")) else 0)),
         2,
     )
-    accepted = not reasons and confidence >= 0.8
+    accepted = not reasons and confidence >= policy.min_confidence
     return StageResult(
         tenant_id=tenant_id.strip(),
         observation=observation,
