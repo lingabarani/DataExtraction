@@ -67,9 +67,8 @@ def get_applied_migrations(cur) -> Dict[str, str]:
 
 def get_migration_files() -> List[Tuple[str, str, Path]]:
     """Discovers and sorts all SQL migration files in packages/infrastructure/migrations."""
-    if not _MIGRATIONS_DIR.exists():
-        logger.warning("Migrations directory does not exist: %s", _MIGRATIONS_DIR)
-        return []
+    if not _MIGRATIONS_DIR.is_dir():
+        raise RuntimeError(f"Migration directory does not exist: {_MIGRATIONS_DIR}")
 
     files = []
     for p in sorted(_MIGRATIONS_DIR.glob("*.sql")):
@@ -95,10 +94,31 @@ def run_all_migrations() -> List[Dict[str, Any]]:
         logger.info("Discovered %d migration files. Currently %d applied in database.",
                     len(migration_files), len(applied))
 
+        # Validate the full migration history before executing any pending SQL.
+        # Read each file once so the executed content is the content we verified.
+        prepared = []
+        seen_versions = set()
         for version, filename, path in migration_files:
+            if version in seen_versions:
+                raise RuntimeError(f"Duplicate migration version: {version}")
+            seen_versions.add(version)
             content = path.read_text(encoding="utf-8")
             checksum = _compute_checksum(content)
+            if version in applied and applied[version] != checksum:
+                raise RuntimeError(
+                    f"Checksum mismatch for applied migration {version} ({filename}); "
+                    "restore the original migration and use a new migration for changes."
+                )
+            prepared.append((version, filename, content, checksum))
 
+        missing = set(applied) - seen_versions
+        if missing:
+            raise RuntimeError(
+                "Applied migrations missing from migration directory: "
+                + ", ".join(sorted(missing))
+            )
+
+        for version, filename, content, checksum in prepared:
             if version in applied:
                 results.append({
                     "version": version,

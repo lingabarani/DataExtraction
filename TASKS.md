@@ -21,7 +21,7 @@ Done
 
 | ID | Task | Owner | Reviewer | Status | Branch | Architecture Review |
 |---|---|---|---|---|---|---|
-| - | Add current tasks here | - | - | Backlog | - | No |
+| P0-MIG-01 | Migration integrity preflight and regression tests | Unassigned developer (AI-assisted implementation) | Pending assignment | Review | feature/data | Pending |
 
 ## Ownership Rules
 

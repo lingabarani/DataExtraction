@@ -134,3 +134,7 @@ Search / delivery / export
 ## Documentation Update Rule
 
 When adding a migration, update this file only if the logical data architecture changes.
+
+## Migration integrity preflight
+
+The migration manager checks the complete applied history before executing pending SQL. Duplicate versions, missing applied migration files, missing migration directories and checksum drift fail closed. Restore original migration files rather than editing the ledger or rewriting applied SQL; introduce changes through a new migration. This check does not replace database-level migration concurrency controls or recovery testing.
