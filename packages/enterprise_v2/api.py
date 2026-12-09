@@ -6,7 +6,7 @@ seven enterprise service boundaries or the approved identity provider.
 from datetime import datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
 from packages.api.dependencies import UserPrincipal, get_current_user, require_admin
@@ -38,11 +38,18 @@ def ingest_observation(
 ):
     # The tenant is always taken from the authenticated principal.
     # Do not allow callers to submit a tenant_id in this request.
-    processed = execute_stages(
-        user.workspace_id,
-        Observation(**body.model_dump()),
-        policy=ValidationPolicy.from_environment(),
-    )
+    try:
+        processed = execute_stages(
+            user.workspace_id,
+            Observation(**body.model_dump()),
+            policy=ValidationPolicy.from_environment(),
+        )
+    except ValueError as exc:
+        # Invalid client observations should not become an internal server error.
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
     return publish(processed)
 
 
