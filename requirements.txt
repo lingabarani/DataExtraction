@@ -23,7 +23,7 @@ hiredis==2.3.2
 # ── Data Processing ──────────────────────────────────────────────────────────
 pandas==2.2.2
 numpy==1.26.4
-pyarrow>=18.0.0
+pyarrow==25.0.1  # NumPy 1.26 compatible; 26+ requires NumPy 2
 openpyxl==3.1.2
 tldextract==5.1.2
 
