@@ -188,9 +188,18 @@ def login(body: LoginRequest) -> AuthResponse:
 def register(body: RegisterRequest) -> AuthResponse:
     """
     Provisions a JWT session for a new user.
-    In development this creates an in-memory session; in production
-    extend to persist users in a database table with hashed passwords.
+    Development-only ephemeral registration. Production enrollment must use a
+    durable, verified identity provider; this route is disabled in production.
     """
+    # This endpoint does not persist credentials or create a durable user account.
+    # Issuing signed JWTs from unverified registration requests in production
+    # would allow anonymous callers to impersonate newly created identities.
+    if config_manager.is_production:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Self-registration is not available. Contact your administrator.",
+        )
+
     logger.info("User registration requested for: %s", body.email)
     user_id = f"user-{os.urandom(4).hex()}"
     ws_name = body.workspaceName or config_manager.get("WORKSPACE_NAME", "DataExtraction")
