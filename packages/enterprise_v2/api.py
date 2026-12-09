@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from packages.api.dependencies import UserPrincipal, get_current_user, require_admin
 
 from .models import Observation
+from .policy import ValidationPolicy
 from .repository import publish, search
 from .stages import execute_stages
 
@@ -37,7 +38,11 @@ def ingest_observation(
 ):
     # The tenant is always taken from the authenticated principal.
     # Do not allow callers to submit a tenant_id in this request.
-    processed = execute_stages(user.workspace_id, Observation(**body.model_dump()))
+    processed = execute_stages(
+        user.workspace_id,
+        Observation(**body.model_dump()),
+        policy=ValidationPolicy.from_environment(),
+    )
     return publish(processed)
 
 
