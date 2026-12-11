@@ -1,1 +1,37 @@
-{}
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dataextraction.invalid/contracts/event-envelope/v1",
+  "title": "DataExtraction event envelope",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_id", "event_type", "schema_version", "producer",
+    "aggregate_type", "aggregate_id", "aggregate_version", "occurred_at",
+    "operation_id", "correlation_id", "classification", "payload_ref"
+  ],
+  "properties": {
+    "event_id": {"type": "string", "format": "uuid"},
+    "event_type": {"type": "string", "minLength": 1, "maxLength": 128},
+    "schema_version": {"type": "string", "pattern": "^v[0-9]+$"},
+    "producer": {"type": "string", "minLength": 1, "maxLength": 128},
+    "aggregate_type": {"type": "string", "minLength": 1, "maxLength": 128},
+    "aggregate_id": {"type": "string", "minLength": 1, "maxLength": 256},
+    "aggregate_version": {"type": "integer", "minimum": 1},
+    "scope_type": {"type": "string", "enum": ["system", "tenant", "workspace"]},
+    "tenant_id": {"type": "string", "minLength": 1, "maxLength": 128},
+    "workspace_id": {"type": "string", "minLength": 1, "maxLength": 128},
+    "policy_version": {"type": "string", "minLength": 1, "maxLength": 128},
+    "occurred_at": {"type": "string", "format": "date-time"},
+    "operation_id": {"type": "string", "minLength": 1, "maxLength": 256},
+    "correlation_id": {"type": "string", "minLength": 1, "maxLength": 256},
+    "causation_id": {"type": "string", "maxLength": 256},
+    "payload_ref": {"type": "string", "minLength": 1, "maxLength": 1024},
+    "classification": {"type": "string", "enum": ["public", "internal", "protected"]}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"scope_type": {"enum": ["tenant", "workspace"]}}, "required": ["scope_type"]},
+      "then": {"anyOf": [{"required": ["tenant_id"]}, {"required": ["workspace_id"]}]}
+    }
+  ]
+}

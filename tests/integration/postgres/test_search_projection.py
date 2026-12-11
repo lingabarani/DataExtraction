@@ -16,7 +16,7 @@ from packages.enterprise_v2.models import Observation
 from packages.enterprise_v2.policy import ValidationPolicy
 from packages.enterprise_v2.stages import execute_stages
 
-MIGRATIONS = Path(__file__).resolve().parents[3] / "packages" / "infrastructure" / "migrations"
+MIGRATIONS = Path(__file__).resolve().parents[3] / "data" / "migrations" / "onprem-postgres"
 
 
 @pytest.fixture

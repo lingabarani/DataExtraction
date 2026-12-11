@@ -7,11 +7,14 @@ publication adapter. All writes occur within the database cursor transaction.
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 from packages.infrastructure.db_connector import DATABASE_TYPE, get_db_cursor
 
 from .models import StageResult
+
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 
 def _require_postgres() -> None:
@@ -24,8 +27,23 @@ def _literal_search_pattern(term: str) -> str:
     return "%" + term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
 
+def _validate_result(result: StageResult) -> None:
+    """Defend the persistence boundary from manually constructed results."""
+    if not result.tenant_id or not result.tenant_id.strip():
+        raise ValueError("Tenant identity required")
+    if not _SHA256.fullmatch(result.company_id):
+        raise ValueError("Invalid company identity")
+    if not _SHA256.fullmatch(result.content_hash):
+        raise ValueError("Invalid observation content hash")
+    if not result.observation.source_id.strip() or not result.observation.external_id.strip():
+        raise ValueError("Source and external IDs are required")
+    if result.observation.collected_at.tzinfo is None:
+        raise ValueError("Observation timestamp must be timezone-aware")
+
+
 def publish(result: StageResult) -> dict[str, Any]:
     """Persist a decision and publish only accepted, strictly newer observations."""
+    _validate_result(result)
     _require_postgres()
     with get_db_cursor() as (_conn, cur):
         o = result.observation
@@ -98,11 +116,12 @@ def publish(result: StageResult) -> dict[str, Any]:
 
 def search(tenant_id: str, term: str, limit: int = 20) -> list[dict[str, Any]]:
     """Bounded, literal substring search over tenant-scoped trusted records."""
-    _require_postgres()
     if not tenant_id or not tenant_id.strip():
         raise ValueError("Tenant identity required")
     if not term or not term.strip():
         return []
+    _require_postgres()
+    tenant_id = tenant_id.strip()
     limit = max(1, min(limit, 100))
     pattern = _literal_search_pattern(term.strip())
     with get_db_cursor(dict_cursor=True) as (_conn, cur):
@@ -111,7 +130,7 @@ def search(tenant_id: str, term: str, limit: int = 20) -> list[dict[str, Any]]:
             SELECT company_id, name, country, domain, industry, confidence, updated_at
             FROM enterprise_v2.companies
             WHERE tenant_id = %s AND (
-                name ILIKE %s OR domain ILIKE %s
+                name ILIKE %s ESCAPE E'\\\\' OR domain ILIKE %s ESCAPE E'\\\\'
             )
             ORDER BY confidence DESC, name ASC, company_id ASC
             LIMIT %s

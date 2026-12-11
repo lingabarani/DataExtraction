@@ -4,10 +4,17 @@ on:
     branches: [feature/data]
     paths:
       - 'packages/core/**'
+      - 'packages/infrastructure/src/dataextraction_infrastructure/database/**'
       - 'configuration/**'
       - 'tests/unit/packages/core/**'
+      - 'tests/unit/packages/infrastructure/database/**'
       - 'apps/api/**'
       - 'workers/**'
+      - 'contracts/**'
+      - 'tests/contract/**'
+      - 'tests/architecture/**'
+      - 'tests/unit/workers/**'
+      - 'tests/unit/packages/infrastructure/**'
       - '.github/workflows/python-ci.yml'
   pull_request:
     branches: [feature/data]
@@ -18,11 +25,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      PYTHONPATH: packages/core/src
+      PYTHONPATH: packages/core/src:packages/infrastructure/src:workers/src:.
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install PyYAML==6.0.1 pytest==8.2.1 pytest-asyncio==0.23.7
-      - run: python -m pytest -q tests/unit/packages/core/configuration
+      - run: python -m pip install PyYAML==6.0.1 psycopg2-binary==2.9.9 pytest==8.2.1 pytest-asyncio==0.23.7
+      - run: >-
+          python -m pytest -q
+          tests/unit/packages/core/configuration
+          tests/unit/packages/infrastructure/database
+          tests/unit/packages/infrastructure/test_foundation_utilities.py
+          tests/integration/test_local_foundation_bootstrap.py
+          tests/integration/test_local_compose_definition.py
+          tests/unit/workers/test_target_runtime.py
+          tests/contract/test_target_contracts.py
+          tests/architecture

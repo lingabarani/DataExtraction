@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-MIGRATIONS = Path(__file__).resolve().parents[3] / "packages" / "infrastructure" / "migrations"
+MIGRATIONS = Path(__file__).resolve().parents[3] / "data" / "migrations" / "onprem-postgres"
 
 
 def test_osm_checkpoint_upgrade_preserves_existing_records():

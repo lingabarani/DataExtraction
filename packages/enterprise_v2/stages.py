@@ -35,6 +35,8 @@ def _canonical_domain(value: str | None) -> str | None:
     host = (url.hostname or "").rstrip(".")
     if url.username or url.password or url.port not in (None, 80, 443):
         raise ValueError("Company domain must not contain credentials or a nonstandard port")
+    if url.path not in {"", "/"} or url.query or url.fragment:
+        raise ValueError("Company domain must not contain a path, query, or fragment")
     if not _DOMAIN.fullmatch(host):
         raise ValueError("Invalid company domain")
     return host
@@ -103,7 +105,9 @@ def execute_stages(tenant_id: str, observation: Observation, *, as_of: datetime 
     age_seconds = (evaluation_time.astimezone(timezone.utc) - ts.astimezone(timezone.utc)).total_seconds()
     if age_seconds > policy.max_age_days * 86400:
         reasons.append("stale_observation")
-    if age_seconds < -policy.max_future_skew_seconds:
+    # Clock-skew tolerance may guide acquisition diagnostics, but a timestamp
+    # later than the evaluation clock cannot establish field freshness.
+    if age_seconds < 0:
         reasons.append("future_observation")
     # A rejected optional contact must not block an otherwise eligible company.
     # Contact status remains separate and the invalid address is not published.

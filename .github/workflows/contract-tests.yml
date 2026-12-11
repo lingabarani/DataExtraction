@@ -54,10 +54,14 @@ jobs:
         run: >-
           python -m pytest -q --tb=short
           tests/unit/test_enterprise_v2_pipeline.py
+          tests/unit/test_enterprise_v2_repository.py
           tests/unit/infrastructure/test_migration_integrity.py
           tests/unit/apps/api/test_authorization.py
           tests/unit/test_enterprise_v2_api.py
           tests/unit/services/freshness/test_delta_detection.py
+          tests/contract/test_target_contracts.py
+          tests/architecture
+          tests/unit/workers/test_target_runtime.py
       - name: Run PostgreSQL compatibility and publication tests
         run: >-
           python -m pytest -q --tb=short

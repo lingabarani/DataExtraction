@@ -7,6 +7,7 @@ approval remain separate enterprise implementation requirements.
 from __future__ import annotations
 
 import os
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 
@@ -26,14 +27,21 @@ class ValidationPolicy:
             raise ValueError("V2 min_confidence must be between 0 and 1")
 
     @classmethod
-    def from_environment(cls) -> "ValidationPolicy":
+    def from_environment(
+        cls,
+        environ: Mapping[str, str] | None = None,
+    ) -> "ValidationPolicy":
         """Reject invalid configuration rather than silently relaxing gates."""
-        evidence = os.getenv("V2_REQUIRE_EVIDENCE_URL", "true").strip().lower()
+        env = os.environ if environ is None else environ
+        evidence = env.get("V2_REQUIRE_EVIDENCE_URL", "true").strip().lower()
         if evidence not in {"true", "false"}:
             raise ValueError("V2_REQUIRE_EVIDENCE_URL must be true or false")
-        return cls(
-            max_age_days=int(os.getenv("V2_MAX_AGE_DAYS", "90")),
-            max_future_skew_seconds=int(os.getenv("V2_MAX_FUTURE_SKEW_SECONDS", "300")),
-            min_confidence=float(os.getenv("V2_MIN_CONFIDENCE", "0.8")),
-            require_evidence_url=evidence == "true",
-        )
+        try:
+            return cls(
+                max_age_days=int(env.get("V2_MAX_AGE_DAYS", "90")),
+                max_future_skew_seconds=int(env.get("V2_MAX_FUTURE_SKEW_SECONDS", "300")),
+                min_confidence=float(env.get("V2_MIN_CONFIDENCE", "0.8")),
+                require_evidence_url=evidence == "true",
+            )
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Invalid V2 validation policy configuration") from exc

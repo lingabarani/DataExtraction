@@ -1,1 +1,30 @@
-# configuration/worker-pools/defaults.yaml
+# Target worker pool defaults. Runtime-specific limits are environment policy,
+# not application constants; deployments may override this file explicitly.
+pools:
+  acquisition:
+    queue: dex-acquisition
+    max_concurrent_activities: 8
+  browser:
+    queue: dex-browser
+    max_concurrent_activities: 4
+  enrichment:
+    queue: dex-enrichment
+    max_concurrent_activities: 4
+  resolution:
+    queue: dex-resolution
+    max_concurrent_activities: 4
+  contact:
+    queue: dex-contact
+    max_concurrent_activities: 2
+  validation:
+    queue: dex-validation
+    max_concurrent_activities: 4
+  publication:
+    queue: dex-publication
+    max_concurrent_activities: 2
+  projection:
+    queue: dex-projection
+    max_concurrent_activities: 2
+  freshness:
+    queue: dex-freshness
+    max_concurrent_activities: 2

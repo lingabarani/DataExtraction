@@ -94,6 +94,17 @@ def test_naive_evaluation_clock_is_rejected():
         execute_stages("tenant-a", sample(), as_of=datetime(2026, 12, 9))
 
 
+def test_any_future_timestamp_receives_no_freshness_credit():
+    as_of = datetime(2026, 12, 9, tzinfo=timezone.utc)
+    result = execute_stages(
+        "tenant-a",
+        sample(collected_at=as_of + timedelta(microseconds=1)),
+        as_of=as_of,
+    )
+    assert not result.accepted
+    assert "future_observation" in result.reasons
+
+
 
 def test_missing_evidence_url_is_quarantined():
     result = execute_stages("tenant-a", sample(evidence={}))
@@ -118,6 +129,20 @@ def test_invalid_quality_config_is_rejected():
         ValidationPolicy(max_age_days=0)
 
 
+@pytest.mark.parametrize(
+    "environment",
+    [
+        {"V2_MAX_AGE_DAYS": "invalid"},
+        {"V2_MAX_FUTURE_SKEW_SECONDS": "invalid"},
+        {"V2_MIN_CONFIDENCE": "invalid"},
+        {"V2_REQUIRE_EVIDENCE_URL": "yes"},
+    ],
+)
+def test_invalid_environment_policy_fails_closed(environment):
+    with pytest.raises(ValueError, match="V2"):
+        ValidationPolicy.from_environment(environment)
+
+
 def test_missing_evidence_allowed_only_by_explicit_policy():
     policy = ValidationPolicy(require_evidence_url=False)
     assert execute_stages("tenant-a", sample(evidence={}), policy=policy).accepted
@@ -125,6 +150,15 @@ def test_missing_evidence_allowed_only_by_explicit_policy():
 @pytest.mark.parametrize("domain", ["ftp://example.org", "https://exam\nple.org", "https://exam ple.org"])
 def test_non_web_or_malformed_company_domain_rejected(domain):
     with pytest.raises(ValueError, match="domain"):
+        execute_stages("tenant-a", sample(domain=domain))
+
+
+@pytest.mark.parametrize(
+    "domain",
+    ["https://example.org/path", "https://example.org?query=1", "https://example.org/#fragment"],
+)
+def test_company_domain_rejects_url_components(domain):
+    with pytest.raises(ValueError, match="path, query, or fragment"):
         execute_stages("tenant-a", sample(domain=domain))
 
 

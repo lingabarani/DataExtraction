@@ -1,1 +1,19 @@
-{}
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dataextraction.invalid/contracts/manifests/evidence/v1",
+  "title": "Evidence manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["artifact_id", "checksum_algorithm", "checksum", "bytes", "content_type", "object_version", "rights_classification", "retention_policy", "scope"],
+  "properties": {
+    "artifact_id": {"type": "string", "minLength": 1, "maxLength": 256},
+    "checksum_algorithm": {"type": "string", "enum": ["sha256"]},
+    "checksum": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "bytes": {"type": "integer", "minimum": 0},
+    "content_type": {"type": "string", "minLength": 1, "maxLength": 256},
+    "object_version": {"type": "string", "minLength": 1, "maxLength": 512},
+    "rights_classification": {"type": "string", "enum": ["approved", "restricted", "quarantined"]},
+    "retention_policy": {"type": "string", "minLength": 1, "maxLength": 128},
+    "scope": {"type": "string", "minLength": 1, "maxLength": 128}
+  }
+}
