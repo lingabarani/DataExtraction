@@ -1,3 +1,0 @@
-- generic [active] [ref=f6e1]:
-  - region "Notifications alt+T"
-  - button "Open Next.js Dev Tools" [ref=f6e9] [cursor=pointer]

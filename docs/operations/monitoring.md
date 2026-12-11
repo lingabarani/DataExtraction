@@ -1,25 +1,68 @@
-# Telemetry & Monitoring Architecture
+# Monitoring Guide
 
-## Metrics Taxonomy
-DataExtraction exposes Prometheus metrics on port `9090` (`/metrics`):
+## Scope
 
-### 1. Workflow & Orchestration Metrics
-- `dataextraction_workflow_active_total{workflow_type}`: Currently running workflows.
-- `dataextraction_workflow_completions_total{workflow_type, status}`: Completed workflow counts.
-- `dataextraction_workflow_duration_seconds{workflow_type}`: Execution latency.
+Document monitoring that exists in the repository/runtime. Do not list tools as active unless they are actually configured.
 
-### 2. Activity & Scraper Execution
-- `dataextraction_activity_executions_total{activity_name, status}`: Total attempts.
-- `dataextraction_activity_duration_seconds{activity_name}`: Runtime distribution.
-- `dataextraction_activity_retries_total{activity_name}`: Retry attempts count.
+## Core Signals
 
-### 3. Database & Pipeline Quality
-- `oneextraction_db_pool_active_connections`: Checked-out PostgreSQL connections.
-- `oneextraction_db_pool_capacity`: Pool upper boundary.
-- `oneextraction_dlq_pending_records`: Unprocessed quarantined records.
+### API
 
-### 4. Agent Operations
-- `dataextraction_agent_cycles_total{agent}`: Execution loops completed.
-- `dataextraction_agent_decisions_total{agent, action}`: Count by action type (`noop`, `start_workflow`, `signal_workflow`, `alert`).
-- `dataextraction_agent_approvals_pending_total`: Decisions waiting for human sign-off.
+- request rate,
+- latency,
+- error rate,
+- authentication failures.
 
+### Temporal
+
+- workflow failures,
+- activity failures,
+- retry counts,
+- queue backlog,
+- worker availability.
+
+### Database
+
+- connection pool usage,
+- slow queries,
+- locks,
+- CPU/memory/storage,
+- migration failures.
+
+### Scrapers
+
+- requests,
+- successful records,
+- failed records,
+- source latency,
+- rate-limit responses,
+- parser failures.
+
+### Search Synchronization
+
+- lag,
+- failed sync operations,
+- stale projections,
+- retry backlog.
+
+## Logging
+
+Use structured logs where supported.
+
+Include identifiers such as:
+
+- request/correlation ID,
+- workflow ID,
+- source ID,
+- job/run ID.
+
+Do not include secrets or protected personal values.
+
+## Alert Ownership
+
+Every production alert should have:
+
+- severity,
+- owner,
+- response action,
+- escalation path.

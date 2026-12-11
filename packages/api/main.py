@@ -11,6 +11,7 @@ Production application entry point with:
 
 import asyncio
 import logging
+import os
 import sys
 import time
 from contextlib import asynccontextmanager
@@ -39,6 +40,7 @@ from packages.api.routers.planner_router import router as planner_router
 from packages.api.routers.places_router import router as places_router
 from packages.api.routers.discovery_router import router as discovery_router
 from packages.chatbot.api.chat_router import router as chat_router
+from packages.api.routers.prospecting_router import router as prospecting_router
 
 logger = get_structured_logger("api.gateway")
 
@@ -136,11 +138,36 @@ async def lifespan(app: FastAPI):
 # Application factory
 # ---------------------------------------------------------------------------
 
+def _init_sentry_if_configured() -> None:
+    """Initialize Sentry SDK only when SENTRY_DSN is explicitly configured."""
+    dsn = os.getenv("SENTRY_DSN", "").strip()
+    if not dsn:
+        return
+    try:
+        import sentry_sdk
+        traces_rate = float(os.getenv("SENTRY_TRACES_SAMPLE_RATE", "0.1"))
+        sentry_sdk.init(
+            dsn=dsn,
+            environment=os.getenv("SENTRY_ENVIRONMENT", "development"),
+            traces_sample_rate=max(0.0, min(traces_rate, 1.0)),
+        )
+        logger.info("Sentry SDK initialized (environment=%s)", os.getenv("SENTRY_ENVIRONMENT", "development"))
+    except ImportError:
+        logger.warning("SENTRY_DSN is set but sentry_sdk is not installed.")
+    except Exception as exc:
+        logger.warning("Failed to initialize Sentry SDK: %s", exc)
+
+
 def create_app() -> FastAPI:
     """
     FastAPI application factory.
     Registers all routers exactly once — no duplicate registrations.
     """
+    _init_sentry_if_configured()
+    docs_enabled = (
+        not config_manager.is_production
+        or os.getenv("ENABLE_API_DOCS", "false").strip().lower() in ("1", "true", "yes", "on")
+    )
     app = FastAPI(
         title="DataExtraction Enterprise API Gateway",
         description=(
@@ -148,9 +175,9 @@ def create_app() -> FastAPI:
             "& Knowledge Graph Gateway — DataExtraction Platform v3"
         ),
         version="3.0.0",
-        docs_url="/api/docs",
-        redoc_url="/api/redoc",
-        openapi_url="/api/openapi.json",
+        docs_url="/api/docs" if docs_enabled else None,
+        redoc_url="/api/redoc" if docs_enabled else None,
+        openapi_url="/api/openapi.json" if docs_enabled else None,
         lifespan=lifespan,
     )
 
@@ -179,12 +206,17 @@ def create_app() -> FastAPI:
             return response
         except Exception as exc:
             duration_sec = time.monotonic() - start
-            record_request_metrics(request.method, request.url.path, 500, duration_sec)
-            logger.error(
-                "Unhandled exception: method=%s path=%s duration=%.2fms error=%s",
-                request.method, request.url.path, duration_sec * 1000, exc,
-                exc_info=True,
-            )
+            err_str = str(exc)
+            is_uuid_err = "invalid input syntax for type uuid" in err_str or "InvalidTextRepresentation" in type(exc).__name__
+            status_code = 400 if is_uuid_err else 500
+            error_title = "Bad Request" if is_uuid_err else "Internal Server Error"
+            record_request_metrics(request.method, request.url.path, status_code, duration_sec)
+            if not is_uuid_err:
+                logger.error(
+                    "Unhandled exception: method=%s path=%s duration=%.2fms error=%s",
+                    request.method, request.url.path, duration_sec * 1000, exc,
+                    exc_info=True,
+                )
             origin = request.headers.get("origin")
             allowed_origins = set(config_manager.get_cors_origins() or [])
             headers = {"X-Process-Time-Ms": f"{duration_sec * 1000:.2f}"}
@@ -196,8 +228,8 @@ def create_app() -> FastAPI:
                     "Access-Control-Allow-Methods": "*",
                 })
             return JSONResponse(
-                status_code=500,
-                content={"error": "Internal Server Error", "detail": str(exc)},
+                status_code=status_code,
+                content={"error": error_title, "detail": "Invalid identifier syntax (expected valid UUID format)" if is_uuid_err else "An unexpected error occurred."},
                 headers=headers,
             )
 
@@ -212,15 +244,29 @@ def create_app() -> FastAPI:
     app.include_router(secrets_router)
     app.include_router(llm_router)
     app.include_router(planner_router)
-    app.include_router(places_router)
+    app.include_router(places_router, prefix="/api/places")
+    app.include_router(places_router, prefix="/api/v1/places")
     app.include_router(discovery_router)
     app.include_router(chat_router)
+    app.include_router(prospecting_router, prefix="/api")
+
+    # The narrow V2 relational slice is a local integration surface only.
+    # It must not bypass the final DuckLake publication and tenant authority.
+    v2_enabled = os.getenv("ENABLE_LOCAL_V2_API", "false").strip().lower()
+    if v2_enabled not in {"true", "false"}:
+        raise ValueError("ENABLE_LOCAL_V2_API must be true or false")
+    if v2_enabled == "true":
+        if config_manager.is_production:
+            raise RuntimeError("The local V2 API is not approved for production")
+        from packages.enterprise_v2.api import router as enterprise_v2_router
+        app.include_router(enterprise_v2_router)
 
     # ── Legacy routers (each registered exactly once with /api prefix) ─────────
     for router_obj, prefix, _tags in _legacy_routers:
         app.include_router(router_obj, prefix=prefix)
 
     # ── Health probes ─────────────────────────────────────────────────────────
+    @app.get("/health/live", tags=["Health"], include_in_schema=False)
     @app.get("/healthz", tags=["Health"], include_in_schema=False)
     def liveness() -> Dict[str, Any]:
         return {"status": "ok", "service": "dataextraction-api", "timestamp": time.time()}
@@ -239,13 +285,19 @@ def create_app() -> FastAPI:
             "timestamp": time.time(),
         }
 
+    @app.get("/health/ready", tags=["Health"], include_in_schema=False)
     @app.get("/readyz", tags=["Health"], include_in_schema=False)
-    def readiness() -> Dict[str, Any]:
+    def readiness() -> JSONResponse:
         pool = get_db_pool_status()
-        return {
-            "status": "ready" if pool.get("initialized") else "degraded",
-            "database_pool": pool,
-        }
+        is_ready = bool(pool.get("initialized"))
+        status_code = 200 if is_ready else 503
+        return JSONResponse(
+            status_code=status_code,
+            content={
+                "status": "ready" if is_ready else "degraded",
+                "database_pool": pool,
+            },
+        )
 
     # ── Prometheus metrics ────────────────────────────────────────────────────
     @app.get("/metrics", tags=["Observability"], include_in_schema=True)
@@ -256,7 +308,9 @@ def create_app() -> FastAPI:
     # ── Root redirect ─────────────────────────────────────────────────────────
     @app.get("/", include_in_schema=False)
     def root():
-        return RedirectResponse(url="/api/docs")
+        if docs_enabled:
+            return RedirectResponse(url="/api/docs")
+        return {"service": "dataextraction-api", "version": "3.0.0", "status": "ok"}
 
     return app
 

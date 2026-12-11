@@ -1,39 +1,46 @@
-# Disaster Recovery & Continuity Plan
+# Disaster Recovery
 
-## Recovery Objectives
-- **Recovery Point Objective (RPO):** < 24 hours (nightly automated dumps + WAL replication in production)
-- **Recovery Time Objective (RTO):** < 30 minutes (container redeployment + database restore)
+## Scope
 
----
+This document defines the minimum recovery expectations. Exact RPO/RTO targets must be approved by stakeholders and verified against deployed infrastructure.
 
-## Recovery Procedures
+## Recoverable Components
 
-### 1. Database Data Loss / Corruption
-1. Stop all Temporal workers and API services to prevent split-brain writes:
-   ```powershell
-   .\manage.ps1 down
-   ```
-2. Verify available cataloged backups with valid SHA-256 hashes:
-   ```powershell
-   .\manage.ps1 restore:list
-   ```
-3. Execute dry-run restoration to validate SQL dump syntax and constraints:
-   ```powershell
-   .\manage.ps1 restore:verify
-   ```
-4. Restore the database:
-   ```powershell
-   .\manage.ps1 restore
-   ```
-5. Restart services and workers:
-   ```powershell
-   .\manage.ps1 up
-   ```
+Identify and test recovery for:
 
-### 2. Temporal State Desynchronization
-Temporal Server maintains execution history in PostgreSQL/Cassandra.
-If Temporal Server crashes:
-1. Restart Temporal containers (`infra/docker-compose.yml`).
-2. Workers automatically reconnect, re-register task queues, and resume pending workflows from their last recorded activity completion marker.
-3. In-flight activities with timeouts will retry automatically per workflow retry policies.
+- PostgreSQL,
+- Temporal persistence,
+- object/lakehouse storage,
+- deployment configuration,
+- application releases,
+- critical secrets/config references.
 
+## Recovery Principles
+
+- backups are not valid until restore is tested,
+- migrations must be reproducible,
+- worker/application images must be versioned,
+- workflow compatibility must be preserved.
+
+## Recovery Test
+
+A recovery exercise should verify:
+
+1. restore database,
+2. verify migrations,
+3. restore/reconnect Temporal,
+4. start workers,
+5. validate API,
+6. validate critical pipeline,
+7. validate search/delivery.
+
+## Evidence
+
+Record:
+
+- recovery date,
+- owner,
+- backup identifier,
+- restored environment,
+- validation outcome,
+- issues found.

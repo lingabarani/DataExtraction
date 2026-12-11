@@ -1,0 +1,29 @@
+{
+  "file_count": 24,
+  "files": [
+    ".github/ISSUE_TEMPLATE/bug_report.md",
+    ".github/ISSUE_TEMPLATE/feature_request.md",
+    ".github/pull_request_template.md",
+    "AGENTS.md",
+    "API.md",
+    "ARCHITECTURE.md",
+    "CLAUDE.md",
+    "CONTRIBUTING.md",
+    "DATABASE.md",
+    "DEPLOYMENT.md",
+    "DEVELOPMENT.md",
+    "GEMINI.md",
+    "README.md",
+    "SECURITY.md",
+    "TASKS.md",
+    "TESTING.md",
+    "TROUBLESHOOTING.md",
+    "docs/adr/0001-current-repository-architecture-baseline.md",
+    "docs/adr/0002-ai-agent-shared-source-of-truth.md",
+    "docs/adr/README.md",
+    "docs/data/data-dictionary.md",
+    "docs/operations/disaster-recovery.md",
+    "docs/operations/monitoring.md",
+    "docs/operations/runbook.md"
+  ]
+}

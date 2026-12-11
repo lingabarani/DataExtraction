@@ -1,0 +1,3 @@
+request_timeout_seconds: 30
+worker_concurrency: 4
+object_store_endpoint: null

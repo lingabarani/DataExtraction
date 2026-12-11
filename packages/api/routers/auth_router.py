@@ -21,7 +21,7 @@ from typing import Optional
 
 from fastapi import APIRouter, HTTPException, status
 from fastapi import Depends
-from passlib.context import CryptContext
+import bcrypt
 from jose import jwt
 from pydantic import BaseModel, EmailStr, field_validator
 
@@ -32,28 +32,22 @@ logger = logging.getLogger("dataextraction.auth")
 
 router = APIRouter(tags=["auth"])
 
-# ---------------------------------------------------------------------------
-# Password hashing context — created lazily on first use so bcrypt's C
-# extension (50-100ms import cost) is not loaded at module import time.
-# ---------------------------------------------------------------------------
-_pwd_ctx_cache = None
-
-
-def _get_pwd_ctx():
-    """Return the bcrypt CryptContext, creating it on first call only."""
-    global _pwd_ctx_cache
-    if _pwd_ctx_cache is None:
-        _pwd_ctx_cache = CryptContext(schemes=["bcrypt"], deprecated="auto", bcrypt__rounds=12)
-    return _pwd_ctx_cache
-
-
 def _hash_password(plain: str) -> str:
-    return _get_pwd_ctx().hash(plain)
+    pw_bytes = plain.encode("utf-8")[:72]
+    return bcrypt.hashpw(pw_bytes, bcrypt.gensalt(rounds=12)).decode("utf-8")
 
 
 def _verify_password(plain: str, hashed_or_plain: str) -> bool:
     if hashed_or_plain.startswith(("$2b$", "$2a$", "$2y$")):
-        return _get_pwd_ctx().verify(plain, hashed_or_plain)
+        try:
+            return bcrypt.checkpw(plain.encode("utf-8")[:72], hashed_or_plain.encode("utf-8"))
+        except Exception as exc:
+            logger.warning("bcrypt verification error: %s", exc)
+            return False
+    if config_manager.is_production:
+        logger.error("Rejected non-bcrypt credential verification attempt in production mode.")
+        return False
+    logger.warning("Verifying non-bcrypt credential in non-production mode; migrate to bcrypt hash.")
     import hmac
     return hmac.compare_digest(plain.encode(), hashed_or_plain.encode())
 
@@ -62,7 +56,7 @@ def _verify_password(plain: str, hashed_or_plain: str) -> bool:
 # JWT helpers
 # ---------------------------------------------------------------------------
 
-def _build_token(email: str, name: str, user_id: str, is_admin: bool) -> str:
+def _build_token(email: str, name: str, user_id: str, is_admin: bool, workspace_id: str) -> str:
     """Creates a signed JWT with standard claims."""
     algorithm = config_manager.get_jwt_algorithm().upper()
     expire_hours = config_manager.get_jwt_expiration_hours()
@@ -72,7 +66,7 @@ def _build_token(email: str, name: str, user_id: str, is_admin: bool) -> str:
         "name": name,
         "uid": user_id,
         "is_admin": is_admin,
-        "workspace_id": "ws-001",
+        "workspace_id": workspace_id,
         "iat": now,
         "exp": now + timedelta(hours=expire_hours),
     }
@@ -164,25 +158,27 @@ def login(body: LoginRequest) -> AuthResponse:
 
     if not (email_match and password_match):
         # Log failed attempt without revealing which field was wrong
-        logger.warning("Failed login attempt for email: %s", body.email)
+        logger.warning("Failed administrator login attempt")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password.",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    logger.info("Successful login for user: %s", body.email)
+    logger.info("Successful administrator login")
+    workspace_id = config_manager.get_operator_principal_config()["workspace_id"]
     token = _build_token(
         email=body.email,
         name=admin.get("name", "Admin"),
         user_id="admin-001",
         is_admin=True,
+        workspace_id=workspace_id,
     )
     ws_name = config_manager.get("WORKSPACE_NAME", "DataExtraction")
     return AuthResponse(
         token=token,
         user=UserProfile(id="admin-001", name=admin.get("name", "Admin"), email=body.email),
-        workspace=WorkspaceProfile(id="ws-001", name=ws_name, slug="dataextraction"),
+        workspace=WorkspaceProfile(id=workspace_id, name=ws_name, slug="dataextraction"),
     )
 
 
@@ -194,10 +190,20 @@ def login(body: LoginRequest) -> AuthResponse:
 def register(body: RegisterRequest) -> AuthResponse:
     """
     Provisions a JWT session for a new user.
-    In development this creates an in-memory session; in production
-    extend to persist users in a database table with hashed passwords.
+    Development-only ephemeral registration. Production enrollment must use a
+    durable, verified identity provider; this route is disabled in production.
     """
-    logger.info("User registration requested for: %s", body.email)
+    # This endpoint does not persist credentials or create a durable user account.
+    # Issuing signed JWTs from unverified registration requests in production
+    # would allow anonymous callers to impersonate newly created identities.
+    if config_manager.is_production:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Self-registration is not available. Contact your administrator.",
+        )
+
+    logger.info("Development registration requested")
+    workspace_id = config_manager.get_operator_principal_config()["workspace_id"]
     user_id = f"user-{os.urandom(4).hex()}"
     ws_name = body.workspaceName or config_manager.get("WORKSPACE_NAME", "DataExtraction")
     ws_slug = ws_name.lower().replace(" ", "-")
@@ -207,11 +213,12 @@ def register(body: RegisterRequest) -> AuthResponse:
         name=body.name,
         user_id=user_id,
         is_admin=False,
+        workspace_id=workspace_id,
     )
     return AuthResponse(
         token=token,
         user=UserProfile(id=user_id, name=body.name, email=body.email),
-        workspace=WorkspaceProfile(id="ws-001", name=ws_name, slug=ws_slug),
+        workspace=WorkspaceProfile(id=workspace_id, name=ws_name, slug=ws_slug),
     )
 
 
@@ -227,6 +234,7 @@ def get_current_user_profile(user: UserPrincipal = Depends(get_current_user)) ->
         name=user.name,
         user_id=user.id,
         is_admin=user.is_admin,
+        workspace_id=user.workspace_id,
     )
     ws_name = config_manager.get("WORKSPACE_NAME", "DataExtraction")
     return AuthResponse(

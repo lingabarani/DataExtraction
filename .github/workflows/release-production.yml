@@ -1,0 +1,8 @@
+name: release-production
+on:
+  workflow_dispatch:
+jobs:
+  placeholder:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo 'V2.0 workflow scaffold'

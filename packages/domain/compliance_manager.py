@@ -21,6 +21,31 @@ if not logger.handlers:
 class ComplianceManager:
     """Enterprise compliance manager enforcing GDPR/CCPA suppression and automated purging."""
 
+    _suppression_cache: Optional[set] = None
+    _cache_timestamp: float = 0.0
+    _CACHE_TTL: float = 60.0  # 60 seconds
+
+    @classmethod
+    def _refresh_cache_if_needed(cls):
+        import time
+        now = time.time()
+        if cls._suppression_cache is not None and (now - cls._cache_timestamp) < cls._CACHE_TTL:
+            return
+        conn = get_connection()
+        try:
+            cur = conn.cursor()
+            table_name = "kg_audit.suppression_lists" if DATABASE_TYPE == "postgresql" else "suppression_lists"
+            cur.execute(f"SELECT hashed_identifier FROM {table_name} WHERE is_active = TRUE")
+            cls._suppression_cache = {row[0] for row in cur.fetchall()}
+            cls._cache_timestamp = now
+            cur.close()
+        except Exception as exc:
+            logger.warning("Error refreshing suppression cache: %s", exc)
+            if cls._suppression_cache is None:
+                cls._suppression_cache = set()
+        finally:
+            release_connection(conn)
+
     @staticmethod
     def hash_identifier(identifier: str) -> str:
         """Standardized SHA-256 cryptographic hash of normalized identifier."""
@@ -82,6 +107,7 @@ class ComplianceManager:
                 )
             conn.commit()
             cur.close()
+            cls._suppression_cache = None
 
             AuditTrailRepository.record_access_event(
                 user_id="compliance_engine",
@@ -112,25 +138,10 @@ class ComplianceManager:
 
     @classmethod
     def is_suppressed(cls, identifier: str) -> bool:
-        """Checks if identifier hash exists in the active suppression list."""
+        """Checks if identifier hash exists in the active suppression list (O(1) memory cached)."""
+        cls._refresh_cache_if_needed()
         hashed = cls.hash_identifier(identifier)
-        conn = get_connection()
-        try:
-            cur = conn.cursor()
-            table_name = "kg_audit.suppression_lists" if DATABASE_TYPE == "postgresql" else "suppression_lists"
-            ph = "%s" if DATABASE_TYPE == "postgresql" else "?"
-            cur.execute(
-                f"SELECT 1 FROM {table_name} WHERE hashed_identifier = {ph} AND is_active = TRUE",
-                (hashed,),
-            )
-            found = cur.fetchone() is not None
-            cur.close()
-            return found
-        except Exception as exc:
-            logger.warning("Error checking suppression status: %s", exc)
-            return False
-        finally:
-            release_connection(conn)
+        return hashed in cls._suppression_cache
 
     @classmethod
     def execute_purge(
@@ -147,84 +158,92 @@ class ComplianceManager:
         clean_type = identifier_type.lower().strip()
         conn = get_connection()
         scrubbed_counts: Dict[str, int] = {
-            "us_leads": 0,
+            "us_leads_view_matches": 0,
+            "master_persons": 0,
+            "kg_contact_emails": 0,
+            "working_emails": 0,
+            "discovery_people": 0,
             "mexico_leads": 0,
-            "people": 0,
-            "enrichment_results": 0,
         }
 
         try:
             cur = conn.cursor()
             ph = "%s" if DATABASE_TYPE == "postgresql" else "?"
 
-            # 1. US Leads
+            def _safe_exec(label: str, count_sql: str, update_sql: str, params: tuple) -> None:
+                try:
+                    if DATABASE_TYPE == "postgresql":
+                        cur.execute("SAVEPOINT purge_step")
+                    cur.execute(count_sql, params)
+                    cnt = int(cur.fetchone()[0])
+                    scrubbed_counts[label] = cnt
+                    if not dry_run and cnt > 0 and update_sql:
+                        cur.execute(update_sql, params)
+                    if DATABASE_TYPE == "postgresql":
+                        cur.execute("RELEASE SAVEPOINT purge_step")
+                except Exception as step_exc:
+                    if DATABASE_TYPE == "postgresql":
+                        cur.execute("ROLLBACK TO SAVEPOINT purge_step")
+                    logger.debug("Compliance purge step %s skipped (%s)", label, step_exc)
+
             if clean_type == "email":
-                cur.execute(f"SELECT COUNT(*) FROM public.us_leads WHERE LOWER(email) = {ph}", (clean_id,))
-                scrubbed_counts["us_leads"] = cur.fetchone()[0]
-                if not dry_run and scrubbed_counts["us_leads"] > 0:
-                    cur.execute(
-                        f"""
-                        UPDATE public.us_leads
-                        SET email = '[SUPPRESSED_GDPR]',
-                            full_name = '[REDACTED_GDPR]',
-                            phone = '[SUPPRESSED]',
-                            contact = jsonb_set(contact, '{{opt_out}}', 'true'::jsonb),
-                            updated_at = NOW()
-                        WHERE LOWER(email) = {ph}
-                        """,
-                        (clean_id,),
-                    )
+                _safe_exec(
+                    "us_leads_view_matches",
+                    f"SELECT COUNT(*) FROM public.us_leads WHERE LOWER(email) = {ph}",
+                    "",
+                    (clean_id,),
+                )
+                _safe_exec(
+                    "master_persons",
+                    f"SELECT COUNT(*) FROM master_dataextraction.persons WHERE LOWER(work_email) = {ph}",
+                    f"""
+                    UPDATE master_dataextraction.persons
+                    SET work_email = '[SUPPRESSED_GDPR]',
+                        first_name = '[REDACTED]',
+                        last_name = '[REDACTED]',
+                        full_name = '[REDACTED_GDPR]',
+                        updated_at = NOW()
+                    WHERE LOWER(work_email) = {ph}
+                    """,
+                    (clean_id,),
+                )
+                _safe_exec(
+                    "kg_contact_emails",
+                    f"SELECT COUNT(*) FROM kg_core.contact_emails WHERE LOWER(email_address) = {ph}",
+                    f"UPDATE kg_core.contact_emails SET email_address = '[SUPPRESSED_GDPR]' WHERE LOWER(email_address) = {ph}",
+                    (clean_id,),
+                )
+                _safe_exec(
+                    "working_emails",
+                    f"SELECT COUNT(*) FROM staging_dataextraction.working_emails WHERE LOWER(email_address) = {ph}",
+                    f"UPDATE staging_dataextraction.working_emails SET email_address = '[SUPPRESSED_GDPR]' WHERE LOWER(email_address) = {ph}",
+                    (clean_id,),
+                )
+                _safe_exec(
+                    "discovery_people",
+                    f"SELECT COUNT(*) FROM discovery_dataextraction.people WHERE LOWER(email) = {ph}",
+                    f"UPDATE discovery_dataextraction.people SET email = '[SUPPRESSED_GDPR]', name = '[REDACTED_GDPR]' WHERE LOWER(email) = {ph}",
+                    (clean_id,),
+                )
+                _safe_exec(
+                    "mexico_leads",
+                    f"SELECT COUNT(*) FROM public.mexico_leads WHERE LOWER(email) = {ph}",
+                    f"UPDATE public.mexico_leads SET email = '[SUPPRESSED_GDPR]', full_name = '[REDACTED_GDPR]', phone = '[SUPPRESSED]', updated_at = NOW() WHERE LOWER(email) = {ph}",
+                    (clean_id,),
+                )
             elif clean_type == "domain":
-                cur.execute(f"SELECT COUNT(*) FROM public.us_leads WHERE LOWER(domain) = {ph}", (clean_id,))
-                scrubbed_counts["us_leads"] = cur.fetchone()[0]
-                if not dry_run and scrubbed_counts["us_leads"] > 0:
-                    cur.execute(
-                        f"""
-                        UPDATE public.us_leads
-                        SET email = '[SUPPRESSED_GDPR]',
-                            full_name = '[REDACTED_GDPR]',
-                            phone = '[SUPPRESSED]',
-                            updated_at = NOW()
-                        WHERE LOWER(domain) = {ph}
-                        """,
-                        (clean_id,),
-                    )
-
-            # 2. Mexico Leads
-            if clean_type == "email":
-                cur.execute(f"SELECT COUNT(*) FROM public.mexico_leads WHERE LOWER(email) = {ph}", (clean_id,))
-                scrubbed_counts["mexico_leads"] = cur.fetchone()[0]
-                if not dry_run and scrubbed_counts["mexico_leads"] > 0:
-                    cur.execute(
-                        f"""
-                        UPDATE public.mexico_leads
-                        SET email = '[SUPPRESSED_GDPR]',
-                            full_name = '[REDACTED_GDPR]',
-                            phone = '[SUPPRESSED]',
-                            updated_at = NOW()
-                        WHERE LOWER(email) = {ph}
-                        """,
-                        (clean_id,),
-                    )
-
-            # 3. People Table
-            if clean_type == "email":
-                cur.execute(f"SELECT COUNT(*) FROM public.people WHERE LOWER(email) = {ph}", (clean_id,))
-                scrubbed_counts["people"] = cur.fetchone()[0]
-                if not dry_run and scrubbed_counts["people"] > 0:
-                    cur.execute(
-                        f"""
-                        UPDATE public.people
-                        SET email = '[SUPPRESSED_GDPR]',
-                            first_name = '[REDACTED]',
-                            last_name = '[REDACTED]',
-                            direct_phone = NULL,
-                            opt_out_requested = TRUE,
-                            updated_at = NOW()
-                        WHERE LOWER(email) = {ph}
-                        """,
-                        (clean_id,),
-                    )
+                _safe_exec(
+                    "us_leads_view_matches",
+                    f"SELECT COUNT(*) FROM public.us_leads WHERE LOWER(domain) = {ph}",
+                    "",
+                    (clean_id,),
+                )
+                _safe_exec(
+                    "kg_contact_emails",
+                    f"SELECT COUNT(*) FROM kg_core.contact_emails WHERE LOWER(SPLIT_PART(email_address, '@', 2)) = {ph}",
+                    f"UPDATE kg_core.contact_emails SET email_address = '[SUPPRESSED_GDPR]' WHERE LOWER(SPLIT_PART(email_address, '@', 2)) = {ph}",
+                    (clean_id,),
+                )
 
             if not dry_run:
                 conn.commit()

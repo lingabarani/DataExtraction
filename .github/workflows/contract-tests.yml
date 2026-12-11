@@ -1,0 +1,69 @@
+name: V2 contract and PostgreSQL regression tests
+on:
+  push:
+    branches: [feature/data]
+    paths:
+      - 'packages/**'
+      - 'tests/**'
+      - 'requirements.txt'
+      - 'pyproject.toml'
+      - '.github/workflows/contract-tests.yml'
+  pull_request:
+    branches: [feature/data]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  v2-contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_DB: v2_contract_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      ENVIRONMENT: test
+      AUTH_REQUIRED: 'true'
+      ENABLE_LOCAL_V2_API: 'false'
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: '5432'
+      POSTGRES_USER: postgres
+      POSTGRES_DB: v2_contract_test
+      V2_TEST_POSTGRES_DSN: 'host=127.0.0.1 port=5432 dbname=v2_contract_test user=postgres connect_timeout=5'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Install repository dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Run deterministic processing and migration regression tests
+        run: >-
+          python -m pytest -q --tb=short
+          tests/unit/test_enterprise_v2_pipeline.py
+          tests/unit/test_enterprise_v2_repository.py
+          tests/unit/infrastructure/test_migration_integrity.py
+          tests/unit/apps/api/test_authorization.py
+          tests/unit/test_enterprise_v2_api.py
+          tests/unit/services/freshness/test_delta_detection.py
+          tests/contract/test_target_contracts.py
+          tests/architecture
+          tests/unit/workers/test_target_runtime.py
+      - name: Run PostgreSQL compatibility and publication tests
+        run: >-
+          python -m pytest -q --tb=short
+          tests/integration/postgres/test_migration_compatibility.py
+          tests/integration/postgres/test_search_projection.py

@@ -45,9 +45,11 @@ def create_session(
     user: UserPrincipal = Depends(get_current_user),
 ):
     """Creates a new persistent conversation session."""
+    initial_ctx = {"company_context": body.company_context} if body.company_context else {}
     sess = _chat_repo.create_session(
         user_id=user.id,
         title=body.title or "New Conversation",
+        context=initial_ctx,
     )
     return sess
 
@@ -114,6 +116,11 @@ async def send_message(
     if not sess:
         raise HTTPException(status_code=404, detail="Conversation session not found")
 
+    if body.company_context:
+        ctx = sess.get("context") or {}
+        ctx["company_context"] = body.company_context
+        _chat_repo.update_session_context(session_id, ctx)
+
     final_answer = None
     async for event in _orchestrator.execute_chat_stream(session_id, user.id, body.content):
         if event.get("event") == "answer":
@@ -126,6 +133,7 @@ async def send_message(
 async def stream_chat(
     session_id: str,
     prompt: str = Query(..., description="User query prompt"),
+    company_context: Optional[str] = Query(None, description="Optional JSON-encoded company context"),
     user: UserPrincipal = Depends(get_current_user),
 ):
     """
@@ -137,6 +145,15 @@ async def stream_chat(
     sess = _chat_repo.get_session(session_id, user_id=user.id)
     if not sess:
         raise HTTPException(status_code=404, detail="Conversation session not found")
+
+    if company_context:
+        try:
+            parsed_ctx = json.loads(company_context)
+            ctx = sess.get("context") or {}
+            ctx["company_context"] = parsed_ctx
+            _chat_repo.update_session_context(session_id, ctx)
+        except Exception:
+            pass
 
     async def event_generator():
         try:
@@ -172,18 +189,18 @@ def cancel_execution(
     return {"status": "cancelled", "session_id": session_id}
 
 
-# ── Review / Staging Area ─────────────────────────────────────────────────────
+# ── Staged Review Queue Endpoints ─────────────────────────────────────────────
 
 @router.get("/reviews", response_model=List[ReviewItemResponse])
-def list_review_items(
-    status: Optional[str] = Query(None, description="PENDING, APPROVED, REJECTED, NEEDS_INVESTIGATION"),
+def list_review_queue(
+    status: Optional[str] = Query(None, description="Filter by status: PENDING, APPROVED, REJECTED"),
     session_id: Optional[str] = Query(None),
     company_id: Optional[str] = Query(None),
-    limit: int = Query(50, ge=1, le=200),
+    limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
     user: UserPrincipal = Depends(get_current_user),
 ):
-    """Lists staged discoveries awaiting human review or already audited."""
+    """Lists staged discovery items awaiting human verification or audit history."""
     return _review_repo.list_review_items(
         status=status,
         session_id=session_id,
@@ -193,59 +210,34 @@ def list_review_items(
     )
 
 
-@router.get("/reviews/{review_id}", response_model=ReviewItemResponse)
-def get_review_item(
-    review_id: str,
+@router.get("/reviews/stats")
+def get_review_queue_stats(
     user: UserPrincipal = Depends(get_current_user),
 ):
-    """Gets details, diff, and provenance evidence for a specific review item."""
-    item = _review_repo.get_review_item(review_id)
+    """Returns summary counts of pending, approved, and rejected reviews."""
+    return _review_repo.get_review_stats()
+
+
+@router.post("/reviews/{item_id}/action", response_model=ReviewItemResponse)
+def execute_review_action(
+    item_id: str,
+    body: ReviewActionRequest,
+    user: UserPrincipal = Depends(get_current_user),
+):
+    """Applies human review decision (approve or reject) to a staged discovery item."""
+    item = _review_repo.get_review_item(item_id)
     if not item:
         raise HTTPException(status_code=404, detail="Review item not found")
-    return item
 
+    if body.action.upper() == "APPROVE":
+        success = _review_repo.approve_review_item(item_id, reviewer=user.email, notes=body.reason)
+    elif body.action.upper() == "REJECT":
+        success = _review_repo.reject_review_item(item_id, reviewer=user.email, reason=body.reason)
+    else:
+        raise HTTPException(status_code=400, detail="Invalid action. Must be APPROVE or REJECT.")
 
-@router.post("/reviews/{review_id}/approve")
-def approve_review_item(
-    review_id: str,
-    body: ReviewActionRequest = ReviewActionRequest(),
-    user: UserPrincipal = Depends(get_current_user),
-):
-    """
-    Approves a staged discovery item.
-    Promotes the value into golden organization records and updates review status to APPROVED.
-    """
-    success = _review_repo.approve_review_item(
-        review_id=review_id,
-        reviewer=user.email or user.name or "reviewer",
-        notes=body.notes,
-    )
     if not success:
-        raise HTTPException(
-            status_code=400,
-            detail="Could not approve item (it may not exist or is not in PENDING state)",
-        )
-    return {"status": "approved", "review_id": review_id}
+        raise HTTPException(status_code=400, detail="Could not apply action. Item may have already been resolved.")
 
-
-@router.post("/reviews/{review_id}/reject")
-def reject_review_item(
-    review_id: str,
-    body: ReviewActionRequest = ReviewActionRequest(),
-    user: UserPrincipal = Depends(get_current_user),
-):
-    """
-    Rejects a staged discovery item without modifying canonical data.
-    Records audit reason and marks review status as REJECTED.
-    """
-    success = _review_repo.reject_review_item(
-        review_id=review_id,
-        reviewer=user.email or user.name or "reviewer",
-        reason=body.reason or body.notes or "Rejected during human review",
-    )
-    if not success:
-        raise HTTPException(
-            status_code=400,
-            detail="Could not reject item (it may not exist or is not in PENDING state)",
-        )
-    return {"status": "rejected", "review_id": review_id}
+    updated_item = _review_repo.get_review_item(item_id)
+    return updated_item

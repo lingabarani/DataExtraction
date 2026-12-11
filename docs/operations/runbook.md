@@ -1,59 +1,52 @@
-# DataExtraction Operations Runbook
+# Production Operations Runbook
 
-## Routine Maintenance Operations
+## Start-of-Incident Checklist
 
-### 1. Database Backups
-Automated database backups run daily via pg_dump with SHA-256 integrity hashing and 7-day FIFO rotation.
-- **Trigger Manual Backup:**
-  ```powershell
-  .\manage.ps1 backup
-  ```
-- **Simulate Backup (Dry Run):**
-  ```powershell
-  .\manage.ps1 backup:verify
-  ```
-- **List Cataloged Backups:**
-  ```powershell
-  .\manage.ps1 restore:list
-  ```
+1. Identify affected user flow.
+2. Capture correlation/workflow/job IDs.
+3. Check recent deployment/config changes.
+4. Check database health.
+5. Check Temporal and workers.
+6. Check dependent source/service.
+7. Contain impact before applying broad fixes.
 
-### 2. Database Restoration
-- **Dry-run verification:**
-  ```powershell
-  .\manage.ps1 restore:verify
-  ```
-- **Restore from latest verified archive:**
-  ```powershell
-  .\manage.ps1 restore
-  ```
+## Severity Guide
 
----
+### SEV-1
 
-## Incident Response & Triage
+- broad production outage,
+- major security incident,
+- data corruption/loss.
 
-### Scenario A: High Dead-Letter Queue (DLQ) Backlog
-- **Symptom:** Prometheus alert `dataextraction_dlq_pending_total > 100` or Human Approval card on UI.
-- **Triage:**
-  1. Inspect failed records in DLQ table:
-     ```sql
-     SELECT source, error_message, count(1) FROM dlq_quarantine GROUP BY source, error_message;
-     ```
-  2. If errors were due to temporary API outage, approve replay in UI or trigger `DLQReplayWorkflow`.
+### SEV-2
 
-### Scenario B: Database Connection Pool Starvation
-- **Symptom:** `db_pool_utilization > 0.85` or `ResourceManagerAgent` sends throttle signal.
-- **Triage:**
-  1. Inspect active PostgreSQL queries:
-     ```sql
-     SELECT pid, now() - query_start AS duration, query FROM pg_stat_activity WHERE state != 'idle';
-     ```
-  2. The `ResourceManagerAgent` automatically throttles background Google Maps workers from concurrency 5 to 2. If utilization reaches 95%, active extractions are paused.
+- major feature unavailable,
+- large backlog,
+- serious degradation.
 
-### Scenario C: Temporal Worker Failure
-- **Symptom:** Temporal UI indicates task queue backlog with 0 active pollers.
-- **Remediation:**
-  Restart corresponding worker service:
-  ```powershell
-  .\manage.ps1 worker:federal
-  ```
+### SEV-3
 
+- isolated failure with workaround.
+
+## Common Controls
+
+Possible containment actions:
+
+- pause affected worker,
+- disable affected source,
+- rollback application,
+- stop problematic workflow starts,
+- quarantine bad records.
+
+Do not perform destructive database operations during incident response without explicit approval.
+
+## Post-Incident
+
+Create:
+
+- timeline,
+- root cause,
+- contributing factors,
+- permanent fix,
+- regression test,
+- documentation update.

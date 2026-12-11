@@ -1,0 +1,1 @@
+# apps/publication-adapter/Dockerfile

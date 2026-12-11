@@ -33,6 +33,7 @@ def _isolate(request, monkeypatch):
     suppression._LAST_LOADED = 0.0
     for name in ("LINKEDIN_AUTH_ENABLED", "LLM_PROVIDER", "GROQ_API_KEY", "BRAVE_API_KEY", "TAVILY_API_KEY"):
         monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("DISCOVERY_LLM_PLANNER_ENABLED", "false")
 
     # Worldwide geocoder (OpenStreetMap): private cache file, and "not found" unless a test mocks a response
     import httpx

@@ -7,7 +7,7 @@ and constructs a targeted missing-data plan for Live Discovery.
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, List, Set
+from typing import Any, Dict, List, Optional, Set
 from packages.chatbot.models import (
     CompanyCompleteness,
     CompletenessReport,

@@ -159,13 +159,15 @@ def bootstrap():
             except Exception as e:
                 logger.warning("Notice on %s: %s", apply_module, e)
 
-        # Phase 6: AI Stack, Deep Places, Discovery & Agent 8 Website Intelligence (015-019)
+        # Phase 6: AI Stack, Deep Places, Discovery & Agent 8 Website Intelligence (015-021)
         for m_name in [
             "015_secrets_llm_planner.sql",
             "016_place_deep_data.sql",
             "017_discovery_schema.sql",
             "018_discovery_answer_store.sql",
             "019_website_intelligence.sql",
+            "020_b2b_chatbot_schema.sql",
+            "021_b2b_intelligence_extensions.sql",
         ]:
             sql_file = MIGRATIONS_DIR / m_name
             try:
@@ -181,6 +183,17 @@ def bootstrap():
         except Exception as e:
             logger.warning("Notice on public schema: %s", e)
 
+        # Required V2 and checkpoint compatibility migrations must not be silently skipped.
+        for m_name in (
+            "024_v2_observation_master_search.sql",
+            "025_v2_company_observation_order.sql",
+            "026_osm_checkpoint_compatibility.sql",
+        ):
+            sql_path = MIGRATIONS_DIR / m_name
+            if not sql_path.is_file():
+                raise FileNotFoundError(sql_path)
+            execute_sql_file(conn, sql_path)
+
         # Phase 8: Verification Query
         with conn.cursor() as cur:
             cur.execute("""
@@ -189,7 +202,7 @@ def bootstrap():
                 WHERE table_schema IN (
                     'master_dataextraction', 'staging_dataextraction', 'identity_resolution',
                     'raw_dataextraction', 'search_dataextraction', 'discovery_dataextraction',
-                    'ops_dataextraction', 'public'
+                    'chat_dataextraction', 'ops_dataextraction', 'public'
                 )
                 GROUP BY table_schema
                 ORDER BY table_schema;

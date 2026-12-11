@@ -5,7 +5,6 @@ Applies and audits versioned SQL migrations with transactional safety and SHA256
 
 import hashlib
 import logging
-import os
 import sys
 from pathlib import Path
 from typing import List, Dict, Any, Tuple
@@ -22,9 +21,36 @@ _REPO_ROOT = _CURRENT_DIR.parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-_MIGRATIONS_DIR = _CURRENT_DIR / "migrations"
+_MIGRATIONS_DIR = (
+    _REPO_ROOT / "data" / "migrations" / "onprem-postgres"
+    if (_REPO_ROOT / "data" / "migrations" / "onprem-postgres").exists()
+    else _CURRENT_DIR / "migrations"
+)
 
-from packages.infrastructure.db_connector import get_connection, release_connection, DATABASE_TYPE
+from packages.infrastructure.db_connector import DATABASE_TYPE, get_connection, release_connection
+
+# Stable application-specific advisory lock namespace, not a credential.
+_MIGRATION_LOCK_KEY = int.from_bytes(hashlib.sha256(b"dataextraction.schema_migrations").digest()[:8], "big", signed=True)
+
+
+def _acquire_migration_lock(cur) -> None:
+    cur.execute("SELECT pg_try_advisory_lock(%s)", (_MIGRATION_LOCK_KEY,))
+    if not cur.fetchone()[0]:
+        raise RuntimeError("Another migration runner holds the database migration lock")
+
+
+def _release_migration_lock(conn, cur) -> None:
+    # Session locks survive transaction rollback/commit. Never return a locked
+    # session to the pool, including on migration or unlock failure.
+    try:
+        conn.rollback()
+        cur.execute("SELECT pg_advisory_unlock(%s)", (_MIGRATION_LOCK_KEY,))
+        if not cur.fetchone()[0]:
+            raise RuntimeError("Migration lock ownership lost")
+        conn.commit()
+    except BaseException:
+        conn.close()
+        raise
 
 
 
@@ -57,15 +83,15 @@ def ensure_migrations_table(cur) -> None:
 def get_applied_migrations(cur) -> Dict[str, str]:
     """Returns a dictionary of {version: checksum} for all applied migrations."""
     ensure_migrations_table(cur)
-    cur.execute("SELECT version, checksum FROM schema_migrations ORDER BY version ASC")
+    ledger = "public.schema_migrations" if DATABASE_TYPE == "postgresql" else "schema_migrations"
+    cur.execute(f"SELECT version, checksum FROM {ledger} ORDER BY version ASC")
     return {row[0]: row[1] for row in cur.fetchall()}
 
 
 def get_migration_files() -> List[Tuple[str, str, Path]]:
     """Discovers and sorts all SQL migration files in packages/infrastructure/migrations."""
-    if not _MIGRATIONS_DIR.exists():
-        logger.warning("Migrations directory does not exist: %s", _MIGRATIONS_DIR)
-        return []
+    if not _MIGRATIONS_DIR.is_dir():
+        raise RuntimeError(f"Migration directory does not exist: {_MIGRATIONS_DIR}")
 
     files = []
     for p in sorted(_MIGRATIONS_DIR.glob("*.sql")):
@@ -82,8 +108,13 @@ def run_all_migrations() -> List[Dict[str, Any]]:
     conn = get_connection()
     results = []
 
+    cur = None
+    locked = False
     try:
         cur = conn.cursor()
+        if DATABASE_TYPE == "postgresql":
+            _acquire_migration_lock(cur)
+            locked = True
         applied = get_applied_migrations(cur)
         conn.commit()
 
@@ -91,10 +122,31 @@ def run_all_migrations() -> List[Dict[str, Any]]:
         logger.info("Discovered %d migration files. Currently %d applied in database.",
                     len(migration_files), len(applied))
 
+        # Validate the full migration history before executing any pending SQL.
+        # Read each file once so the executed content is the content we verified.
+        prepared = []
+        seen_versions = set()
         for version, filename, path in migration_files:
+            if version in seen_versions:
+                raise RuntimeError(f"Duplicate migration version: {version}")
+            seen_versions.add(version)
             content = path.read_text(encoding="utf-8")
             checksum = _compute_checksum(content)
+            if version in applied and applied[version] != checksum:
+                raise RuntimeError(
+                    f"Checksum mismatch for applied migration {version} ({filename}); "
+                    "restore the original migration and use a new migration for changes."
+                )
+            prepared.append((version, filename, content, checksum))
 
+        missing = set(applied) - seen_versions
+        if missing:
+            raise RuntimeError(
+                "Applied migrations missing from migration directory: "
+                + ", ".join(sorted(missing))
+            )
+
+        for version, filename, content, checksum in prepared:
             if version in applied:
                 results.append({
                     "version": version,
@@ -127,18 +179,25 @@ def run_all_migrations() -> List[Dict[str, Any]]:
                 })
             except Exception as exc:
                 conn.rollback()
-                logger.error("Failed to execute migration %s (%s): %s", version, filename, exc)
+                logger.error("Failed to execute migration %s (%s): %s", version, filename, type(exc).__name__)
                 results.append({
                     "version": version,
                     "filename": filename,
                     "status": "FAILED",
-                    "error": str(exc),
+                    "error": type(exc).__name__,
                 })
-                raise RuntimeError(f"Migration {version} failed: {exc}") from exc
+                raise RuntimeError(f"Migration {version} failed ({type(exc).__name__})") from exc
 
-        cur.close()
     finally:
-        release_connection(conn)
+        try:
+            if locked:
+                _release_migration_lock(conn, cur)
+        finally:
+            try:
+                if cur is not None:
+                    cur.close()
+            finally:
+                release_connection(conn)
 
     return results
 

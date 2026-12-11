@@ -56,7 +56,7 @@ def _decode_token(token: str) -> dict:
         if algorithm.startswith("RS")
         else config_manager.get_jwt_secret()
     )
-    return jwt.decode(token, key, algorithms=[algorithm])
+    return jwt.decode(token, key, algorithms=[algorithm], options={"require_exp": True, "require_sub": True})
 
 
 # ---------------------------------------------------------------------------
@@ -85,9 +85,8 @@ def get_current_user(
         if not config_manager.is_auth_required():
             op = config_manager.get_operator_principal_config()
             logger.debug(
-                "AUTH_REQUIRED=false (env=%s): using configured operator principal %s",
+                "AUTH_REQUIRED=false (env=%s): using configured operator principal",
                 config_manager.environment,
-                op["email"],
             )
             return UserPrincipal(
                 id=op["id"],
@@ -105,23 +104,13 @@ def get_current_user(
     try:
         payload = _decode_token(token)
     except (ExpiredSignatureError, JWTError) as exc:
-        if not config_manager.is_auth_required():
-            op = config_manager.get_operator_principal_config()
-            logger.debug("Non-prod AUTH_REQUIRED=false: stale/invalid token (%s), falling back to operator", exc)
-            return UserPrincipal(
-                id=op["id"],
-                email=op["email"],
-                name=op["name"],
-                workspace_id=op["workspace_id"],
-                is_admin=op["is_admin"],
-            )
         if isinstance(exc, ExpiredSignatureError):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Token has expired. Please log in again.",
                 headers={"WWW-Authenticate": "Bearer"},
             )
-        logger.warning("JWT decode failure from %s: %s", request.client and request.client.host, exc)
+        logger.warning("JWT decode failure")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid authentication token.",
@@ -129,10 +118,18 @@ def get_current_user(
         )
 
     subject = payload.get("sub") or payload.get("email")
-    if not subject:
+    if not isinstance(subject, str) or not subject.strip():
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token payload is missing subject identifier.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    workspace = payload.get("workspace_id")
+    if not isinstance(workspace, str) or not workspace.strip():
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token payload is missing a valid workspace identifier.",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
@@ -140,8 +137,8 @@ def get_current_user(
         id=str(payload.get("uid") or subject),
         email=str(subject),
         name=str(payload.get("name") or "User"),
-        workspace_id=str(payload.get("workspace_id") or "ws-001"),
-        is_admin=bool(payload.get("is_admin", False)),
+        workspace_id=workspace,
+        is_admin=payload.get("is_admin") is True,
     )
 
 

@@ -35,21 +35,30 @@ class AuditTrailMiddleware(BaseHTTPMiddleware):
         try:
             user_id = "anonymous"
             user_email = "anonymous@public.net"
+            auth_state = "unauthenticated"
 
             # Parse user principal if token exists
             auth_header = request.headers.get("authorization", "")
             if auth_header.startswith("Bearer "):
                 try:
-                    from jose import jwt
+                    from jose import ExpiredSignatureError, JWTError, jwt
                     from packages.infrastructure.config_manager import config_manager
                     tok = auth_header.replace("Bearer ", "").strip()
                     alg = config_manager.get_jwt_algorithm().upper()
                     key = config_manager.get_jwt_public_key() if alg.startswith("RS") else config_manager.get_jwt_secret()
-                    payload = jwt.decode(tok, key, algorithms=[alg], options={"verify_exp": False})
+                    payload = jwt.decode(tok, key, algorithms=[alg])
                     user_email = payload.get("email") or payload.get("sub") or user_email
                     user_id = payload.get("uid") or user_email
-                except Exception:
-                    pass
+                    auth_state = "authenticated"
+                except ExpiredSignatureError:
+                    auth_state = "expired_token"
+                    logger.debug("Audit trail encountered expired bearer token on %s", path)
+                except JWTError as jwt_exc:
+                    auth_state = "invalid_token"
+                    logger.warning("Audit trail encountered invalid bearer token on %s: %s", path, type(jwt_exc).__name__)
+                except Exception as tok_exc:
+                    auth_state = "token_parse_error"
+                    logger.debug("Audit trail token attribution failed on %s: %s", path, tok_exc)
 
             # Map action category
             if "/export" in path:
@@ -78,7 +87,7 @@ class AuditTrailMiddleware(BaseHTTPMiddleware):
                 ip_address=ip,
                 user_agent=user_agent,
                 status_code=response.status_code,
-                metadata={"method": request.method, "query_params": dict(request.query_params)},
+                metadata={"method": request.method, "query_params": dict(request.query_params), "auth_state": auth_state},
             )
         except Exception as exc:
             logger.debug("Failed to record audit trail in middleware: %s", exc)
