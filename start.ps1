@@ -32,7 +32,8 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
 $ROOT     = $PSScriptRoot
-$FRONTEND = Join-Path $ROOT "frontend"
+$FRONTEND = Join-Path $ROOT "apps\customer-portal"
+$ADMIN_FRONTEND = Join-Path $ROOT "apps\admin-portal"
 $LOGS_DIR = Join-Path $ROOT "logs"
 $DATA_DIR = Join-Path $ROOT "data"
 
@@ -349,6 +350,16 @@ if (-not $NoFrontend) {
     } -ArgumentList $FRONTEND, $frontendLog, $FrontendPort
     $jobs.Add($frontendJob)
     Write-Host "        -> SUCCESS: Frontend starting (Job $($frontendJob.Id)) - logs/frontend.log" -ForegroundColor Green
+    $adminLog = Join-Path $LOGS_DIR "admin-portal.log"
+    $adminPort = $FrontendPort + 1
+    $adminJob = Start-Job -Name "dex-admin-portal" -ScriptBlock {
+        param($dir, $log, $port, $apiUrl)
+        Set-Location $dir
+        $env:NEXT_PUBLIC_API_URL = $apiUrl
+        npm run dev -- --port $port 2>&1 | Tee-Object -FilePath $log
+    } -ArgumentList $ADMIN_FRONTEND, $adminLog, $adminPort, $apiUrl
+    $jobs.Add($adminJob)
+    Write-Host "        -> SUCCESS: Admin portal starting (Job $($adminJob.Id)) - logs/admin-portal.log" -ForegroundColor Green
 } else {
     Write-Host "  [5/5] Frontend startup skipped (-NoFrontend passed)." -ForegroundColor DarkGray
 }

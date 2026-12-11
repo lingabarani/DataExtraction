@@ -59,7 +59,8 @@ The documented repository currently contains:
 - chatbot in `packages/chatbot/`
 - domain/pipeline logic in `packages/domain/` and `packages/pipeline/`
 - infrastructure/migrations in `packages/infrastructure/`
-- Next.js frontend in `frontend/`
+- Next.js customer portal in `apps/customer-portal/`
+- Next.js administration portal in `apps/admin-portal/`
 - Docker/infrastructure files in `infra/`
 
 Do not move responsibilities across these boundaries without explicit refactoring scope.

@@ -1,57 +1,56 @@
-name: CI — Frontend & Playwright E2E
+name: CI — Frontend Portals
 
 on:
   push:
     branches: [main, develop, feature/dataextraction, feature/data]
     paths:
-      - "frontend/**"
-      - "tests/playwright/**"
+      - "apps/customer-portal/**"
+      - "apps/admin-portal/**"
       - ".github/workflows/ci-frontend.yml"
   pull_request:
     branches: [main, feature/dataextraction, feature/data]
 
 jobs:
-  frontend-gate:
-    name: Frontend Typecheck, Lint & E2E
+  portal-gate:
+    name: Build ${{ matrix.portal }}
     runs-on: ubuntu-latest
-
+    strategy:
+      fail-fast: false
+      matrix:
+        portal: [customer-portal, admin-portal]
+    defaults:
+      run:
+        working-directory: apps/${{ matrix.portal }}
     steps:
       - uses: actions/checkout@v4
-
-      - name: Set up Node.js 20
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          cache-dependency-path: apps/${{ matrix.portal }}/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run build
 
-      - name: Install dependencies
-        working-directory: frontend
-        run: npm ci
-
-      - name: TypeScript Typecheck
-        working-directory: frontend
-        run: npm run typecheck
-
-      - name: Next.js Production Build
-        working-directory: frontend
-        run: npm run build
-
-      - name: Install Playwright Browsers
-        working-directory: frontend
-        run: npx playwright install --with-deps chromium
-
-      - name: Run Playwright E2E Tests
-        working-directory: frontend
-        env:
-          NODE_PATH: node_modules
-        run: npx playwright test --config=../tests/playwright/playwright.config.ts
-
-      - name: Upload Playwright Report
-        if: always()
-        uses: actions/upload-artifact@v4
+  portal-smoke:
+    name: Portal browser smoke
+    needs: portal-gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          name: playwright-report
-          path: frontend/playwright-report/
-          retention-days: 14
-
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/customer-portal/package-lock.json
+      - run: npm ci
+        working-directory: apps/customer-portal
+      - run: npm ci
+        working-directory: apps/admin-portal
+      - run: npx playwright install --with-deps chromium
+        working-directory: apps/customer-portal
+      - run: npx playwright test --config=../../tests/playwright/playwright.config.ts
+        working-directory: apps/customer-portal
+        env:
+          NODE_PATH: ${{ github.workspace }}/apps/customer-portal/node_modules

@@ -63,7 +63,7 @@ Exact current routes must be derived from router registrations and route decorat
 
 ## Frontend
 
-The documented frontend uses Next.js 16 App Router under `frontend/`.
+The frontend is split into two Next.js 16 App Router applications: `apps/customer-portal/` for customer search and intelligence, and `apps/admin-portal/` for operations and administration.
 
 Documented UI areas include:
 
@@ -75,7 +75,7 @@ Documented UI areas include:
 - conversational assistant,
 - export/download flows.
 
-The current frontend API client is referenced at `frontend/src/lib/api.ts`.
+Each portal currently has its own API client at `apps/customer-portal/src/lib/api.ts` and `apps/admin-portal/src/lib/api.ts`. Shared generated contracts and static-compatible deployment remain target architecture work.
 
 ## Temporal Orchestration
 

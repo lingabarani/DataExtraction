@@ -94,7 +94,7 @@ switch ($Command) {
 
     "test:ui" {
         Write-Host "==> Running Playwright E2E UI automation tests..." -ForegroundColor Cyan
-        $FrontendDir = Join-Path $Root "packages\frontend"
+        $FrontendDir = Join-Path $Root "apps\customer-portal"
         $env:NODE_PATH = Join-Path $FrontendDir "node_modules"
         Push-Location $FrontendDir
         try {
@@ -106,20 +106,21 @@ switch ($Command) {
 
     "typecheck" {
         Write-Host "==> Running frontend TypeScript typecheck..." -ForegroundColor Cyan
-        $FrontendDir = Join-Path $Root "packages\frontend"
-        if (Test-Path $FrontendDir) {
+        foreach ($portal in @("customer-portal", "admin-portal")) {
+            $FrontendDir = Join-Path $Root "apps\$portal"
+            if (-not (Test-Path $FrontendDir)) { throw "Portal directory not found at $FrontendDir" }
             Push-Location $FrontendDir
-            try { npm run typecheck } finally { Pop-Location }
-        } else {
-            Write-Host "Frontend directory not found at $FrontendDir" -ForegroundColor Red
+            try { npm run typecheck; if ($LASTEXITCODE -ne 0) { throw "$portal typecheck failed" } } finally { Pop-Location }
         }
     }
 
     "build" {
         Write-Host "==> Running Next.js production standalone build..." -ForegroundColor Cyan
-        $FrontendDir = Join-Path $Root "packages\frontend"
-        Push-Location $FrontendDir
-        try { npm run build } finally { Pop-Location }
+        foreach ($portal in @("customer-portal", "admin-portal")) {
+            $FrontendDir = Join-Path $Root "apps\$portal"
+            Push-Location $FrontendDir
+            try { npm run build; if ($LASTEXITCODE -ne 0) { throw "$portal build failed" } } finally { Pop-Location }
+        }
     }
 
     "up" {
@@ -226,9 +227,11 @@ switch ($Command) {
     "clean" {
         Write-Host "==> Purging temporary test artifacts, caches, and logs..." -ForegroundColor Yellow
         Get-ChildItem -Path $Root -Include __pycache__, .pytest_cache -Recurse -Force -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force
-        $NextCache = Join-Path $Root "packages\frontend\.next"
-        if (Test-Path $NextCache) {
-            Remove-Item -Path $NextCache -Recurse -Force -ErrorAction SilentlyContinue
+        foreach ($portal in @("customer-portal", "admin-portal")) {
+            $NextCache = Join-Path $Root "apps\$portal\.next"
+            if (Test-Path $NextCache) {
+                Remove-Item -LiteralPath $NextCache -Recurse -Force -ErrorAction SilentlyContinue
+            }
         }
         Write-Host "==> Cache purge complete." -ForegroundColor Green
     }

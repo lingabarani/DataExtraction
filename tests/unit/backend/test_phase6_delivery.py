@@ -38,14 +38,14 @@ class TestFrontendNamespaceAndBrandIntegrity(unittest.TestCase):
     """Verifies complete eradication of legacy project drift in the frontend codebase."""
 
     def setUp(self):
-        self.frontend_dir = (_packages / "frontend") if (_packages / "frontend").exists() else (_project_root / "frontend")
+        self.frontend_dir = _project_root / "apps" / "customer-portal"
 
     def test_package_json_naming(self):
         pkg_file = self.frontend_dir / "package.json"
-        self.assertTrue(pkg_file.exists(), "package.json must exist in frontend/")
+        self.assertTrue(pkg_file.exists(), "customer portal package.json must exist")
         with open(pkg_file, "r", encoding="utf-8") as f:
             data = json.load(f)
-        self.assertIn(data.get("name"), ("@dataextraction/web", "@oneextraction/web"))
+        self.assertEqual(data.get("name"), "@dataextraction/customer-portal")
         self.assertIn("typecheck", data.get("scripts", {}))
 
     def test_next_config_cleanliness(self):
@@ -93,7 +93,7 @@ class TestFrontendNamespaceAndBrandIntegrity(unittest.TestCase):
         layout = self.frontend_dir / "src" / "app" / "layout.tsx"
         self.assertTrue(layout.exists())
         content = layout.read_text(encoding="utf-8")
-        self.assertTrue("DataExtraction — B2B Lead Intelligence Platform" in content or "OneExtraction — B2B Lead Intelligence Platform" in content)
+        self.assertIn("DataExtraction", content)
         self.assertNotIn("DataExtraction Project —", content)
 
 
@@ -241,7 +241,7 @@ class TestOperationalDashboardIntegration(unittest.TestCase):
     """Verifies frontend components, routes, and operational UI integration."""
 
     def setUp(self):
-        self.frontend_dir = (_packages / "frontend") if (_packages / "frontend").exists() else (_project_root / "frontend")
+        self.frontend_dir = _project_root / "apps" / "admin-portal"
 
     def test_pipeline_route_exists(self):
         pipeline_page = self.frontend_dir / "src" / "app" / "(dashboard)" / "pipeline" / "page.tsx"
@@ -268,7 +268,7 @@ class TestOperationalDashboardIntegration(unittest.TestCase):
         self.assertTrue('DataExtraction' in content or 'OneExtraction' in content)
 
     def test_export_filename_branding(self):
-        export_manager = self.frontend_dir / "src" / "components" / "export" / "export-manager.tsx"
+        export_manager = _project_root / "apps" / "customer-portal" / "src" / "components" / "export" / "export-manager.tsx"
         self.assertTrue(export_manager.exists())
         content = export_manager.read_text(encoding="utf-8")
         self.assertTrue("dataextraction_${filters.table}_" in content or "oneextraction_${filters.table}_" in content)

@@ -72,8 +72,9 @@ DataExtraction/
 │   ├── agents/               # NEW: AI agent framework
 │   ├── api/                  # FastAPI backend (extended)
 │   ├── infrastructure/       # Shared DB, config, logging, metrics
-│   └── (frontend lives at ./frontend, see below)
-├── frontend/                 # Next.js dashboard
+├── apps/
+│   ├── customer-portal/      # Customer search and intelligence
+│   └── admin-portal/         # Operations and administration
 ├── infra/                    # Docker, docker-compose, nginx
 ├── config/                   # Temporal, workers, schedules, agents config
 ├── scripts/                  # Migration, DB, ops scripts
@@ -84,6 +85,14 @@ DataExtraction/
 ---
 
 ## Quick Start (Local Development)
+
+The UI is split into two applications. Install dependencies in each directory
+with `npm ci`. The customer portal runs on port 3000 and the admin portal on
+port 3001. Set `NEXT_PUBLIC_API_URL` for each portal to the browser-accessible
+API URL. The customer portal's existing local `.env.local` is retained during
+migration and is ignored by Git. The current portal builds use Next.js standalone
+output; static export and shared generated API contracts remain target-state
+work described in the finalized architecture.
 
 ### Prerequisites
 - Docker Desktop 4.x+
@@ -127,7 +136,8 @@ docker compose -f infra/docker-compose.temporal.yml up -d
 python -m packages.infrastructure.migration_manager   # applies migrations up to 018
 python scripts/data/fetch_census_geo.py               # Census geography for location parsing
 python -m uvicorn packages.api.main:app --host 127.0.0.1 --port 8000
-cd frontend; npm run dev                              # then open http://localhost:3000/search
+cd apps/customer-portal; npm run dev                   # then open http://localhost:3000/search
+cd apps/admin-portal; npm run dev                      # separate shell, http://localhost:3001/orchestration
 ```
 
 Sources, API, test command and architecture: [ARCHITECTURE.md](ARCHITECTURE.md) and [API.md](API.md).

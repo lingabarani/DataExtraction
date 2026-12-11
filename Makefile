@@ -56,7 +56,8 @@ help:
 install:
 	$(PY) -m pip install --upgrade pip
 	$(PY) -m pip install -r requirements.txt
-	cd frontend $(SEP) $(NPM) ci
+	cd apps/customer-portal $(SEP) $(NPM) ci
+	cd apps/admin-portal $(SEP) $(NPM) ci
 
 # ── Tests ─────────────────────────────────────────────────────────────────────
 test: test-backend test-gmaps test-osm test-agents
@@ -84,11 +85,13 @@ lint-fix:
 	$(PY) -m ruff check packages/ tests/ --fix
 
 typecheck:
-	cd frontend $(SEP) $(NPM) run typecheck
+	cd apps/customer-portal $(SEP) $(NPM) run typecheck
+	cd apps/admin-portal $(SEP) $(NPM) run typecheck
 
 # ── Frontend Build ────────────────────────────────────────────────────────────
 build:
-	cd frontend $(SEP) $(NPM) run build
+	cd apps/customer-portal $(SEP) $(NPM) run build
+	cd apps/admin-portal $(SEP) $(NPM) run build
 
 # ── Docker ────────────────────────────────────────────────────────────────────
 up:
@@ -142,4 +145,4 @@ clean:
 	find . -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
 	find . -type d -name ".pytest_cache" -exec rm -rf {} + 2>/dev/null || true
 	find . -name "*.pyc" -delete 2>/dev/null || true
-	rm -rf frontend/.next 2>/dev/null || true
+	rm -rf apps/customer-portal/.next apps/admin-portal/.next 2>/dev/null || true
